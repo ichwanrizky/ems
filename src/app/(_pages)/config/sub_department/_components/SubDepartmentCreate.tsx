@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import React, { useEffect, useState } from "react";
 import { createSubDepartment, getAtasan, getJenisIzin } from "../_libs/action";
 import { AccessDepartmentProps, AtasanProps, DepartmentProps } from "@/types";
+import { KATEGORI_OT_SUB_DEPARTMENT } from "@/libs/AlurOvertime";
 
 const Select = dynamic(() => import("react-select"), { ssr: false });
 
@@ -39,6 +40,7 @@ export default function SubDepartmentCreate(props: Props) {
     leader: null as number | null,
     supervisor: null as number | null,
     manager: null as number | null,
+    kategori_ot: null as string | null,
     akses_izin: [] as { value: string; label: string }[],
   });
 
@@ -317,6 +319,27 @@ export default function SubDepartmentCreate(props: Props) {
           }
           isClearable
         />
+      </div>
+
+      <div className="form-group mb-3">
+        <label htmlFor="kategori_ot" className="form-label">
+          KATEGORI OT
+        </label>
+        <select
+          id="kategori_ot"
+          className="form-select"
+          value={formData.kategori_ot || ""}
+          onChange={(e) =>
+            setFormData({ ...formData, kategori_ot: e.target.value || null })
+          }
+        >
+          <option value="">--TIDAK BISA PENGAJUAN OT--</option>
+          {KATEGORI_OT_SUB_DEPARTMENT.map((item) => (
+            <option value={item.value} key={item.value}>
+              {item.label}
+            </option>
+          ))}
+        </select>
       </div>
 
       <div className="form-group mb-3">

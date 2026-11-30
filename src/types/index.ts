@@ -100,6 +100,7 @@ export type SubDepartmentProps = {
     id: number;
     name: string;
   };
+  kategori_ot?: string | null;
   akses_izin?: {
     jenis_izin: {
       kode: string;
@@ -353,15 +354,37 @@ export interface PengajuanOvertimeProps {
   sub_department: {
     id: number;
     nama_sub_department: string;
-    manager: number | null;
-    supervisor: number | null;
   };
   tanggal: Date;
   jam_from: Date;
   jam_to: Date;
   job_desc: string;
   remark: string;
+  // Alur lama (tanpa baris approval): user = manager / supervisor sub department.
   approval: boolean;
+  pengajuan_overtime_approval: PengajuanOvertimeApprovalProps[];
+}
+
+export interface PengajuanOvertimeApprovalProps {
+  id: number;
+  // Hanya terisi untuk administrator (kunci link approval tanpa login).
+  uuid: string | null;
+  urutan: number;
+  role: string;
+  role_label: string;
+  is_final: boolean;
+  status: number;
+  notified_at: Date | null;
+  acted_at: Date | null;
+  catatan: string | null;
+  // Bypass ADMINISTRATOR: acted_user = admin yang memutuskan.
+  is_bypass: boolean;
+  acted_user: {
+    name: string | null;
+  } | null;
+  approver_pegawai: {
+    nama: string;
+  };
 }
 
 export interface RiwayatOvertimeProps {
@@ -390,6 +413,12 @@ export interface RiwayatOvertimeProps {
   } | null;
   approve_date: Date;
   approve_via_link: boolean;
+  // Kosong untuk pengajuan sebelum alur multi-approver.
+  pengajuan_overtime_approval: ApprovalOvertimeStepProps[];
+  // Hanya terisi untuk administrator & pengajuan disetujui (link isi hasil kerja).
+  uuid: string | null;
+  hasil_kerja: string | null;
+  hasil_kerja_at: Date | null;
 }
 
 export interface ApprovalOvertimeProps {
@@ -416,6 +445,103 @@ export interface ApprovalOvertimeProps {
   user: {
     name: string;
   } | null;
+}
+
+// Satu step approval di halaman publik /approval-ot/[uuid] (tanpa uuid:
+// link approver lain tidak boleh bocor ke halaman ini).
+export interface ApprovalOvertimeStepProps {
+  id: number;
+  urutan: number;
+  role_label: string;
+  is_final: boolean;
+  status: number;
+  catatan: string | null;
+  acted_at: Date | null;
+  is_bypass: boolean;
+  // Nama admin yang bypass; hanya diisi di menu login (bukan halaman publik).
+  acted_user?: {
+    name: string | null;
+  } | null;
+  approver_pegawai: {
+    nama: string;
+  };
+}
+
+// Halaman publik /hasil-ot/[uuid]: pengaju isi hasil kerja OT.
+export interface HasilOtProps {
+  department: {
+    nama_department: string;
+  };
+  sub_department: {
+    nama_sub_department: string;
+  };
+  pengajuan_overtime_pegawai: {
+    pegawai: {
+      id: number;
+      nama: string;
+    };
+  }[];
+  tanggal: Date;
+  jam_from: Date;
+  jam_to: Date;
+  job_desc: string | null;
+  remark: string | null;
+  status: number;
+  hasil_kerja: string | null;
+  // Waktu terakhir diisi / diubah.
+  hasil_kerja_at: Date | null;
+  created_user: {
+    name: string;
+  } | null;
+  // Dihitung di server: tanggal + jam_to + BATAS_UBAH_HASIL_KERJA_JAM.
+  batas_ubah: Date | null;
+  bisa_diisi: boolean;
+}
+
+// Menu Rekap Hasil OT: satu baris per pengajuan OT yang disetujui.
+export interface RekapHasilOtProps {
+  number: number;
+  id: number;
+  tanggal: Date;
+  jam_from: Date;
+  jam_to: Date;
+  department: {
+    nama_department: string;
+  };
+  sub_department: {
+    nama_sub_department: string;
+  };
+  pengajuan_overtime_pegawai: {
+    pegawai: {
+      id: number;
+      nama: string;
+    };
+  }[];
+  job_desc: string | null;
+  remark: string | null;
+  hasil_kerja: string | null;
+  hasil_kerja_at: Date | null;
+  created_user: {
+    name: string | null;
+  } | null;
+  // Dihitung di server (getBatasIsiHasilKerja / getStatusHasilKerja).
+  batas_isi: Date;
+  status_hasil: "SUDAH" | "BELUM" | "LEWAT";
+}
+
+export interface RekapHasilOtSummaryProps {
+  total: number;
+  total_pegawai: number;
+  sudah: number;
+  belum: number;
+  lewat: number;
+}
+
+export interface ApprovalOtPageProps {
+  pengajuan: ApprovalOvertimeProps;
+  // Step milik pemegang link ini. null = link lama (pengajuan sebelum multi-approver).
+  step: ApprovalOvertimeStepProps | null;
+  approvals: ApprovalOvertimeStepProps[];
 }
 
 export type AttendanceMonthlyProps = {

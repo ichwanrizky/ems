@@ -9,6 +9,7 @@ import {
   DepartmentProps,
   SubDepartmentProps,
 } from "@/types";
+import { KATEGORI_OT_SUB_DEPARTMENT } from "@/libs/AlurOvertime";
 
 const Select = dynamic(() => import("react-select"), { ssr: false });
 
@@ -45,6 +46,7 @@ export default function SubDepartmentEdit(props: Props) {
     supervisor:
       subDepartmentEdit.supervisor_user?.id || (null as number | null),
     manager: subDepartmentEdit.manager_user?.id || (null as number | null),
+    kategori_ot: subDepartmentEdit.kategori_ot || (null as string | null),
     akses_izin:
       subDepartmentEdit.akses_izin?.map((e) => ({
         value: e.jenis_izin.kode,
@@ -315,6 +317,27 @@ export default function SubDepartmentEdit(props: Props) {
           }
           isClearable
         />
+      </div>
+
+      <div className="form-group mb-3">
+        <label htmlFor="kategori_ot" className="form-label">
+          KATEGORI OT
+        </label>
+        <select
+          id="kategori_ot"
+          className="form-select"
+          value={formData.kategori_ot || ""}
+          onChange={(e) =>
+            setFormData({ ...formData, kategori_ot: e.target.value || null })
+          }
+        >
+          <option value="">--TIDAK BISA PENGAJUAN OT--</option>
+          {KATEGORI_OT_SUB_DEPARTMENT.map((item) => (
+            <option value={item.value} key={item.value}>
+              {item.label}
+            </option>
+          ))}
+        </select>
       </div>
 
       <div className="form-group mb-3">

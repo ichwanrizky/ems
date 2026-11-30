@@ -4,13 +4,22 @@ import React, { useEffect, useState } from "react";
 import { approvalOtByUuid, getApprovalOt } from "../_libs/action";
 import Alert from "@/components/Alert";
 import { DisplayFullDate, DisplayHour } from "@/libs/DisplayDate";
-import { ApprovalOvertimeProps } from "@/types";
+import { STATUS_APPROVAL_OVERTIME } from "@/libs/AlurOvertime";
+import { ApprovalOtPageProps } from "@/types";
 
+// Status akhir pengajuan_overtime.
 const STATUS_LABEL: Record<number, { label: string; color: string }> = {
   0: { label: "MENUNGGU APPROVAL", color: "warning" },
   1: { label: "DISETUJUI", color: "success" },
   2: { label: "DITOLAK", color: "danger" },
 };
+
+const displayDateTime = (date: Date) =>
+  `${new Date(date)
+    .toLocaleString("id-ID", DisplayFullDate)
+    .replaceAll(".", ":")} ${new Date(date)
+    .toLocaleString("id-ID", DisplayHour)
+    .replaceAll(".", ":")}`;
 
 export default function ApprovalOtView({ uuid }: { uuid: string }) {
   const [loadingPage, setLoadingPage] = useState(true);
@@ -21,9 +30,11 @@ export default function ApprovalOtView({ uuid }: { uuid: string }) {
     message: "",
     subMessage: "",
   });
+  const [catatan, setCatatan] = useState("");
 
-  const [approvalData, setApprovalData] =
-    useState<ApprovalOvertimeProps | null>(null);
+  const [approvalData, setApprovalData] = useState<ApprovalOtPageProps | null>(
+    null
+  );
 
   useEffect(() => {
     fetchData(uuid);
@@ -65,7 +76,7 @@ export default function ApprovalOtView({ uuid }: { uuid: string }) {
 
     setIsLoadingSubmit(true);
     try {
-      const result = await approvalOtByUuid(uuid, status);
+      const result = await approvalOtByUuid(uuid, status, catatan);
       setAlertPage({
         status: true,
         color: result.status ? "success" : "danger",
@@ -85,7 +96,17 @@ export default function ApprovalOtView({ uuid }: { uuid: string }) {
     }
   };
 
-  const statusInfo = approvalData ? STATUS_LABEL[approvalData.status] : null;
+  const pengajuan = approvalData?.pengajuan;
+  const step = approvalData?.step;
+  const approvals = approvalData?.approvals ?? [];
+  const statusInfo = pengajuan ? STATUS_LABEL[pengajuan.status] : null;
+
+  // Link per approver: bisa aksi selama step-nya pending & pengajuan belum final.
+  // Link lama: bisa aksi selama pengajuan belum final.
+  const canAct =
+    !!pengajuan &&
+    pengajuan.status === 0 &&
+    (step ? step.status === 0 : true);
 
   return (
     <div className="auth-basic-wrapper d-flex align-items-center justify-content-center">
@@ -104,6 +125,18 @@ export default function ApprovalOtView({ uuid }: { uuid: string }) {
               )}
               <div className="card-header p-4 text-center">
                 <h4 className="fw-bold">APPROVAL PENGAJUAN OT</h4>
+                {step && (
+                  <div className="small">
+                    Sebagai <b>{step.role_label?.toUpperCase()}</b> —{" "}
+                    {step.approver_pegawai.nama?.toUpperCase()}
+                    <br />
+                    <span className="text-muted">
+                      {step.is_final
+                        ? "Approval final: keputusan Anda menentukan status akhir."
+                        : "Rekomendasi: keputusan akhir ada di approval final."}
+                    </span>
+                  </div>
+                )}
               </div>
 
               {loadingPage ? (
@@ -116,7 +149,7 @@ export default function ApprovalOtView({ uuid }: { uuid: string }) {
                   </div>
                   Loading...
                 </div>
-              ) : approvalData ? (
+              ) : pengajuan ? (
                 <>
                   <div
                     className="card-body px-4"
@@ -127,19 +160,19 @@ export default function ApprovalOtView({ uuid }: { uuid: string }) {
                         <tr>
                           <th style={{ width: "35%" }}>DEPT.</th>
                           <td>
-                            {approvalData.department.nama_department?.toUpperCase()}
+                            {pengajuan.department.nama_department?.toUpperCase()}
                           </td>
                         </tr>
                         <tr>
                           <th>SUB DEPT.</th>
                           <td>
-                            {approvalData.sub_department.nama_sub_department?.toUpperCase()}
+                            {pengajuan.sub_department.nama_sub_department?.toUpperCase()}
                           </td>
                         </tr>
                         <tr>
                           <th>TANGGAL</th>
                           <td>
-                            {new Date(approvalData.tanggal)
+                            {new Date(pengajuan.tanggal)
                               .toLocaleString("id-ID", DisplayFullDate)
                               .replaceAll(".", ":")}
                           </td>
@@ -147,11 +180,11 @@ export default function ApprovalOtView({ uuid }: { uuid: string }) {
                         <tr>
                           <th>JAM</th>
                           <td>
-                            {new Date(approvalData.jam_from)
+                            {new Date(pengajuan.jam_from)
                               .toLocaleString("id-ID", DisplayHour)
                               .replaceAll(".", ":")}
                             {" - "}
-                            {new Date(approvalData.jam_to)
+                            {new Date(pengajuan.jam_to)
                               .toLocaleString("id-ID", DisplayHour)
                               .replaceAll(".", ":")}
                           </td>
@@ -159,7 +192,7 @@ export default function ApprovalOtView({ uuid }: { uuid: string }) {
                         <tr>
                           <th>NAMA</th>
                           <td>
-                            {approvalData.pengajuan_overtime_pegawai.map((e) => (
+                            {pengajuan.pengajuan_overtime_pegawai.map((e) => (
                               <React.Fragment key={e.pegawai.id}>
                                 * {e.pegawai.nama?.toUpperCase()}
                                 <br />
@@ -169,11 +202,11 @@ export default function ApprovalOtView({ uuid }: { uuid: string }) {
                         </tr>
                         <tr>
                           <th>JOB DESK</th>
-                          <td>{approvalData.job_desc?.toUpperCase()}</td>
+                          <td>{pengajuan.job_desc?.toUpperCase()}</td>
                         </tr>
                         <tr>
                           <th>REMARK</th>
-                          <td>{approvalData.remark?.toUpperCase()}</td>
+                          <td>{pengajuan.remark?.toUpperCase()}</td>
                         </tr>
                         <tr>
                           <th>STATUS</th>
@@ -183,63 +216,119 @@ export default function ApprovalOtView({ uuid }: { uuid: string }) {
                                 {statusInfo.label}
                               </span>
                             )}
-                            {approvalData.status !== 0 && (
+                            {/* Link lama: info siapa yang memutuskan */}
+                            {!step && pengajuan.status !== 0 && (
                               <div className="mt-1 small">
-                                {approvalData.approve_via_link
+                                {pengajuan.approve_via_link
                                   ? "LINK APPROVAL"
-                                  : approvalData.user?.name?.toUpperCase()}
-                                {approvalData.approve_date && (
+                                  : pengajuan.user?.name?.toUpperCase()}
+                                {pengajuan.approve_date && (
                                   <>
                                     <br />
-                                    {new Date(approvalData.approve_date)
-                                      .toLocaleString("id-ID", DisplayFullDate)
-                                      .replaceAll(".", ":")}{" "}
-                                    {new Date(approvalData.approve_date)
-                                      .toLocaleString("id-ID", DisplayHour)
-                                      .replaceAll(".", ":")}
+                                    {displayDateTime(pengajuan.approve_date)}
                                   </>
                                 )}
                               </div>
                             )}
                           </td>
                         </tr>
+                        {approvals.length > 0 && (
+                          <tr>
+                            <th>APPROVAL</th>
+                            <td>
+                              {approvals.map((item) => {
+                                const itemStatus =
+                                  STATUS_APPROVAL_OVERTIME[item.status] ||
+                                  STATUS_APPROVAL_OVERTIME[0];
+
+                                return (
+                                  <div key={item.id} className="mb-2">
+                                    <span
+                                      className={`badge bg-${itemStatus.color} me-1`}
+                                    >
+                                      {itemStatus.label}
+                                    </span>
+                                    <small>
+                                      <b>{item.role_label?.toUpperCase()}</b>
+                                      {item.is_final && " (FINAL)"}
+                                      {item.id === step?.id && " — ANDA"}
+                                      <br />
+                                      {item.approver_pegawai.nama?.toUpperCase()}
+                                      {item.is_bypass && (
+                                        <span className="text-danger">
+                                          {" "}
+                                          (BYPASS ADMINISTRATOR)
+                                        </span>
+                                      )}
+                                      {item.acted_at && (
+                                        <>
+                                          <br />
+                                          {displayDateTime(item.acted_at)}
+                                        </>
+                                      )}
+                                      {item.catatan && (
+                                        <>
+                                          <br />
+                                          <i>“{item.catatan}”</i>
+                                        </>
+                                      )}
+                                    </small>
+                                  </div>
+                                );
+                              })}
+                            </td>
+                          </tr>
+                        )}
                       </tbody>
                     </table>
                   </div>
 
-                  {approvalData.status === 0 && (
-                    <div className="card-footer p-4 d-flex justify-content-end gap-2">
-                      {isLoadingSubmit ? (
-                        <button
-                          type="button"
-                          className="btn btn-secondary"
-                          disabled
-                        >
-                          <span
-                            className="spinner-border spinner-border-sm me-2"
-                            role="status"
-                            aria-hidden="true"
-                          ></span>
-                          LOADING ...
-                        </button>
-                      ) : (
-                        <>
-                          <button
-                            type="button"
-                            className="btn btn-danger"
-                            onClick={() => handleApproval(2)}
-                          >
-                            TOLAK
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-success"
-                            onClick={() => handleApproval(1)}
-                          >
-                            SETUJUI
-                          </button>
-                        </>
+                  {canAct && (
+                    <div className="card-footer p-4">
+                      {step && (
+                        <textarea
+                          className="form-control mb-3"
+                          rows={2}
+                          maxLength={191}
+                          placeholder="Catatan (opsional)"
+                          value={catatan}
+                          onChange={(e) => setCatatan(e.target.value)}
+                          disabled={isLoadingSubmit}
+                        />
                       )}
+                      <div className="d-flex justify-content-end gap-2">
+                        {isLoadingSubmit ? (
+                          <button
+                            type="button"
+                            className="btn btn-secondary"
+                            disabled
+                          >
+                            <span
+                              className="spinner-border spinner-border-sm me-2"
+                              role="status"
+                              aria-hidden="true"
+                            ></span>
+                            LOADING ...
+                          </button>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              className="btn btn-danger"
+                              onClick={() => handleApproval(2)}
+                            >
+                              TOLAK
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-success"
+                              onClick={() => handleApproval(1)}
+                            >
+                              SETUJUI
+                            </button>
+                          </>
+                        )}
+                      </div>
                     </div>
                   )}
                 </>

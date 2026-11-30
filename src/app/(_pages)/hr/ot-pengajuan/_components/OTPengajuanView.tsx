@@ -9,16 +9,19 @@ import {
   AccessProps,
   AccessSubDepartmentProps,
   isLoadingProps,
+  PengajuanOvertimeApprovalProps,
   PengajuanOvertimeProps,
 } from "@/types";
 import React, { useEffect, useState } from "react";
 import OTPengajuanCreate from "./OTPengajuanCreate";
+import OTPengajuanBypass from "./OTPengajuanBypass";
 import {
   approvalPengajuanOt,
   deletePengajuanOt,
   getPengajuanOt,
 } from "../_libs/action";
 import { DisplayFullDate, DisplayHour } from "@/libs/DisplayDate";
+import { STATUS_APPROVAL_OVERTIME } from "@/libs/AlurOvertime";
 
 type Props = {
   accessDepartment: AccessDepartmentProps;
@@ -28,6 +31,10 @@ type Props = {
 };
 
 export default function OTPengajuanView(props: Props) {
+  // Approval lewat link WA per approver. Dari menu hanya bypass oleh
+  // ADMINISTRATOR atas nama approver step (FLOW_OT.md 4.2, Q15–Q16).
+  // Pengajuan alur lama (OT sebelum 1 Des 2026, tanpa baris approval) tetap
+  // Accept / Reject dari menu seperti dulu.
   const { accessDepartment, accessMenu, accessSubDepartment, isAdmin } = props;
 
   const [loadingPage, setLoadingPage] = useState(true);
@@ -46,6 +53,10 @@ export default function OTPengajuanView(props: Props) {
   });
 
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [bypassData, setBypassData] = useState<{
+    pengajuan: PengajuanOvertimeProps;
+    step: PengajuanOvertimeApprovalProps;
+  } | null>(null);
 
   const [pengajuanOTData, setPengajuanOTData] = useState(
     [] as PengajuanOvertimeProps[]
@@ -267,7 +278,7 @@ export default function OTPengajuanView(props: Props) {
                     <th style={{ width: "5%" }}>JAM</th>
                     <th style={{ width: "10%" }}>JOB DESK</th>
                     <th style={{ width: "10%" }}>REMARK</th>
-                    <th style={{ width: "10%" }}>APPROVAL</th>
+                    <th style={{ width: "15%" }}>APPROVAL</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -335,8 +346,67 @@ export default function OTPengajuanView(props: Props) {
                         </td>
                         <td align="left">{item.job_desc?.toUpperCase()}</td>
                         <td align="left">{item.remark?.toUpperCase()}</td>
-                        <td align="center">
-                          {(accessMenu.update || item.approval) &&
+                        <td align="left">
+                          {item.pengajuan_overtime_approval.map((step) => {
+                            const status =
+                              STATUS_APPROVAL_OVERTIME[step.status] ||
+                              STATUS_APPROVAL_OVERTIME[0];
+
+                            return (
+                              <div
+                                key={step.id}
+                                className="d-flex align-items-center gap-2 mb-1"
+                              >
+                                <span
+                                  className={`badge bg-${status.color} flex-shrink-0`}
+                                  style={{ minWidth: 70 }}
+                                >
+                                  {status.label}
+                                </span>
+                                <small className="flex-grow-1">
+                                  {step.role_label?.toUpperCase()}
+                                  {step.is_final && " (FINAL)"}
+                                  <br />
+                                  {step.approver_pegawai.nama?.toUpperCase()}
+                                  {step.is_bypass && (
+                                    <>
+                                      <br />
+                                      <span className="text-danger">
+                                        BYPASS
+                                        {step.acted_user?.name &&
+                                          ` OLEH ${step.acted_user.name.toUpperCase()}`}
+                                      </span>
+                                    </>
+                                  )}
+                                </small>
+                                {isAdmin && step.status === 0 && (
+                                  <button
+                                    className="btn btn-outline-warning btn-sm"
+                                    type="button"
+                                    title={`Bypass ${step.role_label}`}
+                                    onClick={() =>
+                                      setBypassData({ pengajuan: item, step })
+                                    }
+                                  >
+                                    <i className="bi bi-shield-check" />
+                                  </button>
+                                )}
+                                {isAdmin && step.uuid && (
+                                  <button
+                                    className="btn btn-outline-primary btn-sm"
+                                    type="button"
+                                    title={`Copy link ${step.role_label}`}
+                                    onClick={() => handleCopyLink(step.uuid!)}
+                                  >
+                                    <i className="bi bi-link-45deg" />
+                                  </button>
+                                )}
+                              </div>
+                            );
+                          })}
+                          {/* Alur lama: Accept / Reject dari menu + link lama */}
+                          {item.pengajuan_overtime_approval.length === 0 &&
+                            (accessMenu.update || item.approval) &&
                             (isLoadingAction[item.id] ? (
                               <div className="d-grid gap-2">
                                 <span
@@ -407,6 +477,24 @@ export default function OTPengajuanView(props: Props) {
           }}
           departmentData={accessDepartment}
           subDepartmentData={accessSubDepartment}
+        />
+      )}
+
+      {isAdmin && bypassData && (
+        <OTPengajuanBypass
+          pengajuan={bypassData.pengajuan}
+          step={bypassData.step}
+          onClose={() => setBypassData(null)}
+          onSuccess={(message) => {
+            setBypassData(null);
+            setAlertPage({
+              status: true,
+              color: "success",
+              message: "Success",
+              subMessage: message,
+            });
+            fetchData(debouncedSearchTerm, filter);
+          }}
         />
       )}
     </>

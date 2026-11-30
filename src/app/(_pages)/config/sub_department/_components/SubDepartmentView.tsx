@@ -233,12 +233,13 @@ export default function SubDepartmentView(props: SubDepartmentViewProps) {
                     <th style={{ width: "10%" }}>SUPERVISOR</th>
                     <th style={{ width: "10%" }}>MANAGER</th>
                     <th style={{ width: "10%" }}>AKSES IZIN</th>
+                    <th style={{ width: "10%" }}>KATEGORI OT</th>
                   </tr>
                 </thead>
                 <tbody>
                   {loadingPage ? (
                     <tr>
-                      <td colSpan={8} align="center">
+                      <td colSpan={9} align="center">
                         <div
                           className="spinner-border spinner-border-sm me-2"
                           role="status"
@@ -275,11 +276,12 @@ export default function SubDepartmentView(props: SubDepartmentViewProps) {
                             ?.map((e) => e.jenis_izin.kode)
                             .join(", ")}
                         </td>
+                        <td align="center">{item.kategori_ot || "-"}</td>
                       </tr>
                     ))
                   ) : (
                     <tr>
-                      <td colSpan={8} align="center">
+                      <td colSpan={9} align="center">
                         No data available
                       </td>
                     </tr>

@@ -19,7 +19,7 @@ export default function DashboardHeader({
         <ul className="navbar-nav gap-1 nav-right-links align-items-center ms-auto">
           <li className="nav-item dropdown">
             <a
-              href="javascrpt:;"
+              href="#"
               className="dropdown-toggle dropdown-toggle-nocaret"
               data-bs-toggle="dropdown"
             >

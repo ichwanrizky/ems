@@ -174,6 +174,7 @@ export const getSubDepartment = async (
             name: true,
           },
         },
+        kategori_ot: true,
         akses_izin: {
           select: {
             jenis_izin: {
@@ -269,6 +270,7 @@ export const getSubDepartmentId = async (
             name: true,
           },
         },
+        kategori_ot: true,
         akses_izin: {
           select: {
             jenis_izin: {
@@ -310,6 +312,7 @@ export const createSubDepartment = async (data: {
   leader: number | null;
   supervisor: number | null;
   manager: number | null;
+  kategori_ot: string | null;
   akses_izin: { value: string; label: string }[];
 }): Promise<{
   status: boolean;
@@ -334,6 +337,7 @@ export const createSubDepartment = async (data: {
         leader: data.leader,
         supervisor: data.supervisor,
         manager: data.manager,
+        kategori_ot: data.kategori_ot || null,
         akses_izin: {
           create: data.akses_izin
             ?.filter((item) => allowedJenisIzin.has(item.value))
@@ -367,6 +371,7 @@ export const editSubDepartment = async (data: {
   leader: number | null;
   supervisor: number | null;
   manager: number | null;
+  kategori_ot: string | null;
   akses_izin: { value: string; label: string }[];
 }): Promise<{
   status: boolean;
@@ -395,6 +400,7 @@ export const editSubDepartment = async (data: {
         leader: data.leader,
         supervisor: data.supervisor,
         manager: data.manager,
+        kategori_ot: data.kategori_ot || null,
         akses_izin: {
           deleteMany: {},
           create: data.akses_izin

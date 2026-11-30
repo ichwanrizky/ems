@@ -97,6 +97,9 @@ model sub_department {
   supervisor_user       user?                   @relation("supervisor_user", fields: [supervisor], references: [id])
   manager               Int?
   manager_user          user?                   @relation("manager_user", fields: [manager], references: [id])
+  // Penentu alur approval OT: PRODUCTION / PROJECT / OFFICE (src/libs/AlurOvertime.tsx).
+  // NULL = sub department ini tidak bisa mengajukan OT.
+  kategori_ot           String?
   access_sub_department access_sub_department[]
   pegawai               pegawai[]
   akses_izin            akses_izin[]
@@ -180,7 +183,9 @@ model user {
   manager_user       sub_department[]     @relation("manager_user")
   pengajuan_izin     pengajuan_izin[]     @relation("user_approved")
   session_mobile     session_mobile[]
-  pengajuan_overtime pengajuan_overtime[]
+  pengajuan_overtime pengajuan_overtime[] @relation("pengajuan_overtime_approve_by")
+  pengajuan_overtime_created pengajuan_overtime[] @relation("pengajuan_overtime_created_by")
+  pengajuan_overtime_approval_acted pengajuan_overtime_approval[] @relation("pengajuan_overtime_approval_acted_by")
 
   @@index([username], map: "user_username")
   @@index([role_id], map: "user_role_id")
@@ -254,6 +259,7 @@ model pegawai {
   izin                       izin[]
   request_session_izin       request_session_izin[]
   pengajuan_overtime_pegawai pengajuan_overtime_pegawai[]
+  pengajuan_overtime_approval pengajuan_overtime_approval[]
   overtime                   overtime[]
   master_gaji_pegawai        master_gaji_pegawai[]
   adjustment                 adjustment[]
@@ -400,11 +406,50 @@ model pengajuan_overtime {
   bulan                      Int
   tahun                      Int
   approve_by                 Int?
-  user                       user?                        @relation(fields: [approve_by], references: [id])
+  user                       user?                        @relation("pengajuan_overtime_approve_by", fields: [approve_by], references: [id])
   approve_date               DateTime?                    @db.DateTime(0)
   approve_via_link           Boolean                      @default(false)
+  // User yang menginput pengajuan.
+  created_by                 Int?
+  created_user               user?                        @relation("pengajuan_overtime_created_by", fields: [created_by], references: [id])
+  // Hasil kerja OT, diisi pengaju lewat link /hasil-ot/[uuid] setelah disetujui.
+  hasil_kerja                String?                      @db.Text
+  hasil_kerja_at             DateTime?                    @db.DateTime(0)
   pengajuan_overtime_pegawai pengajuan_overtime_pegawai[]
+  pengajuan_overtime_approval pengajuan_overtime_approval[]
   overtime                   overtime[]
+}
+
+// Satu baris per step approval per pengajuan. Semua approver dinotif paralel;
+// keputusan di step is_final yang menentukan status pengajuan_overtime.
+model pengajuan_overtime_approval {
+  id                    Int                @id @default(autoincrement())
+  // Kunci link approval tanpa login, khusus untuk approver step ini.
+  uuid                  String             @unique @default(uuid())
+  pengajuan_overtime_id Int
+  pengajuan_overtime    pengajuan_overtime @relation(fields: [pengajuan_overtime_id], references: [id])
+  urutan                Int
+  // Snapshot dari ENV saat submit, supaya ganti ENV tidak mengubah pengajuan lama.
+  role                  String
+  role_label            String
+  approver_pegawai_id   Int
+  approver_pegawai      pegawai            @relation(fields: [approver_pegawai_id], references: [id])
+  is_final              Boolean            @default(false)
+  // 0 pending, 1 approve, 2 reject, 3 dilewati
+  status                Int                @default(0)
+  catatan               String?
+  notified_at           DateTime?          @db.DateTime(0)
+  acted_at              DateTime?          @db.DateTime(0)
+  // Bypass: diputuskan ADMINISTRATOR (acted_by) atas nama approver step ini,
+  // alasan wajib di kolom catatan. Lewat link: is_bypass false, acted_by null.
+  is_bypass             Boolean            @default(false)
+  acted_by              Int?
+  acted_user            user?              @relation("pengajuan_overtime_approval_acted_by", fields: [acted_by], references: [id])
+  created_at            DateTime?          @db.DateTime(0)
+
+  @@unique([pengajuan_overtime_id, urutan])
+  @@index([approver_pegawai_id])
+  @@index([acted_by])
 }
 
 model pengajuan_overtime_pegawai {

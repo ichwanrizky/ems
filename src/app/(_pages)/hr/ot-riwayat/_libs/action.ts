@@ -73,6 +73,9 @@ export const getRiwayatOt = async (
       prisma.pengajuan_overtime.findMany({
       select: {
         id: true,
+        uuid: true,
+        hasil_kerja: true,
+        hasil_kerja_at: true,
         pengajuan_overtime_pegawai: {
           select: {
             pegawai: {
@@ -104,6 +107,31 @@ export const getRiwayatOt = async (
         },
         approve_date: true,
         approve_via_link: true,
+        pengajuan_overtime_approval: {
+          select: {
+            id: true,
+            urutan: true,
+            role_label: true,
+            is_final: true,
+            status: true,
+            catatan: true,
+            acted_at: true,
+            is_bypass: true,
+            acted_user: {
+              select: {
+                name: true,
+              },
+            },
+            approver_pegawai: {
+              select: {
+                nama: true,
+              },
+            },
+          },
+          orderBy: {
+            urutan: "asc",
+          },
+        },
       },
       ...condition,
       orderBy: {
@@ -123,11 +151,22 @@ export const getRiwayatOt = async (
       };
     }
 
+    // uuid = kunci link isi hasil kerja tanpa login: hanya untuk administrator,
+    // dan hanya untuk pengajuan alur multi-approver yang disetujui (alur lama
+    // tidak wajib isi hasil kerja).
+    const isAdmin = Number(session.user.role_id) === 1;
+
     const newData = result.map((item, index) => ({
       number: currentPage
         ? (Number(currentPage) - 1) * 10 + index + 1
         : index + 1,
       ...item,
+      uuid:
+        isAdmin &&
+        item.status === 1 &&
+        item.pengajuan_overtime_approval.length > 0
+          ? item.uuid
+          : null,
     }));
 
     return {
@@ -156,6 +195,13 @@ export const deleteRiwayatOt = async (
       });
 
       await prisma.overtime.deleteMany({
+        where: {
+          pengajuan_overtime_id: id,
+        },
+      });
+
+      // Baris approval per approver (FK ke pengajuan_overtime).
+      await prisma.pengajuan_overtime_approval.deleteMany({
         where: {
           pengajuan_overtime_id: id,
         },

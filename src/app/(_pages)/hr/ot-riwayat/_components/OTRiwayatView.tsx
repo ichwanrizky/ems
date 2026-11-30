@@ -16,15 +16,17 @@ import { DisplayFullDate, DisplayHour } from "@/libs/DisplayDate";
 import Pagination from "@/components/Pagination";
 import { FilterTahun } from "@/libs/FilterTahun";
 import { FilterBulan } from "@/libs/FilterBulan";
+import { STATUS_APPROVAL_OVERTIME } from "@/libs/AlurOvertime";
 
 type Props = {
   accessDepartment: AccessDepartmentProps;
   accessMenu: AccessProps;
   accessSubDepartment: AccessSubDepartmentProps;
+  isAdmin: boolean;
 };
 
 export default function OTRiwayatView(props: Props) {
-  const { accessDepartment, accessMenu, accessSubDepartment } = props;
+  const { accessDepartment, accessMenu, accessSubDepartment, isAdmin } = props;
 
   const [currentPage, setCurrentPage] = useState(1 as number);
   const [totalData, setTotalData] = useState(0 as number);
@@ -160,6 +162,23 @@ export default function OTRiwayatView(props: Props) {
     return;
   };
 
+  // Link isi hasil kerja (cadangan kalau WA hasil ke pengaju tidak terkirim).
+  const handleCopyLink = async (uuid: string) => {
+    const link = `${window.location.origin}/hasil-ot/${uuid}`;
+    try {
+      await navigator.clipboard.writeText(link);
+      setAlertPage({
+        status: true,
+        color: "success",
+        message: "Success",
+        subMessage: "Link isi hasil kerja copied",
+      });
+    } catch (error) {
+      // navigator.clipboard tidak tersedia di non-HTTPS → tampilkan link untuk dicopy manual
+      window.prompt("Copy link isi hasil kerja:", link);
+    }
+  };
+
   const maxPagination = 5;
   const itemPerPage = 10;
   const totalPage = Math.ceil(totalData / itemPerPage);
@@ -260,13 +279,14 @@ export default function OTRiwayatView(props: Props) {
                     <th style={{ width: "5%" }}>JAM</th>
                     <th style={{ width: "10%" }}>JOB DESK</th>
                     <th style={{ width: "10%" }}>REMARK</th>
-                    <th style={{ width: "10%" }}>APPROVAL</th>
+                    <th style={{ width: "20%" }}>APPROVAL</th>
+                    <th style={{ width: "20%" }}>HASIL KERJA</th>
                   </tr>
                 </thead>
                 <tbody>
                   {loadingPage ? (
                     <tr>
-                      <td colSpan={9} align="center">
+                      <td colSpan={10} align="center">
                         <div
                           className="spinner-border spinner-border-sm me-2"
                           role="status"
@@ -328,24 +348,125 @@ export default function OTRiwayatView(props: Props) {
                         </td>
                         <td align="left">{item.job_desc?.toUpperCase()}</td>
                         <td align="left">{item.remark?.toUpperCase()}</td>
-                        <td align="center">
-                          {item.status === 1 ? (
-                            <span className="badge bg-success">
-                              Approved By
-                            </span>
+                        {item.pengajuan_overtime_approval?.length > 0 ? (
+                          // Alur multi-approver: tampilkan keputusan tiap approver.
+                          <td align="left">
+                            {item.pengajuan_overtime_approval.map((step) => {
+                              const status =
+                                STATUS_APPROVAL_OVERTIME[step.status] ||
+                                STATUS_APPROVAL_OVERTIME[0];
+
+                              return (
+                                <div
+                                  key={step.id}
+                                  className="d-flex align-items-center gap-2 mb-1"
+                                >
+                                  <span
+                                    className={`badge bg-${status.color} flex-shrink-0`}
+                                    style={{ minWidth: 70 }}
+                                  >
+                                    {status.label}
+                                  </span>
+                                  <small>
+                                    {step.role_label?.toUpperCase()}
+                                    {step.is_final && " (FINAL)"}
+                                    <br />
+                                    {step.approver_pegawai.nama?.toUpperCase()}
+                                    {step.acted_at && (
+                                      <>
+                                        <br />
+                                        {new Date(step.acted_at)
+                                          .toLocaleString(
+                                            "id-ID",
+                                            DisplayFullDate
+                                          )
+                                          .replaceAll(".", ":")}{" "}
+                                        {new Date(step.acted_at)
+                                          .toLocaleString("id-ID", DisplayHour)
+                                          .replaceAll(".", ":")}
+                                      </>
+                                    )}
+                                    {step.is_bypass && (
+                                      <>
+                                        <br />
+                                        <span className="text-danger">
+                                          BYPASS
+                                          {step.acted_user?.name &&
+                                            ` OLEH ${step.acted_user.name.toUpperCase()}`}
+                                        </span>
+                                        {step.catatan && (
+                                          <>
+                                            <br />
+                                            <i>“{step.catatan}”</i>
+                                          </>
+                                        )}
+                                      </>
+                                    )}
+                                  </small>
+                                </div>
+                              );
+                            })}
+                          </td>
+                        ) : (
+                          // Pengajuan sebelum alur multi-approver.
+                          <td align="center">
+                            {item.status === 1 ? (
+                              <span className="badge bg-success">
+                                Approved By
+                              </span>
+                            ) : (
+                              <span className="badge bg-danger">
+                                Rejected By
+                              </span>
+                            )}
+                            <br />
+                            {item.approve_via_link
+                              ? "LINK APPROVAL"
+                              : item.user?.name?.toUpperCase()}
+                          </td>
+                        )}
+                        <td align="left">
+                          {item.status !== 1 ? (
+                            "-"
+                          ) : item.hasil_kerja ? (
+                            <>
+                              <div style={{ whiteSpace: "pre-wrap" }}>
+                                {item.hasil_kerja}
+                              </div>
+                              {item.hasil_kerja_at && (
+                                <small className="text-muted">
+                                  {new Date(item.hasil_kerja_at)
+                                    .toLocaleString("id-ID", DisplayFullDate)
+                                    .replaceAll(".", ":")}{" "}
+                                  {new Date(item.hasil_kerja_at)
+                                    .toLocaleString("id-ID", DisplayHour)
+                                    .replaceAll(".", ":")}
+                                </small>
+                              )}
+                            </>
+                          ) : item.pengajuan_overtime_approval?.length > 0 ? (
+                            <span className="badge bg-warning">BELUM DIISI</span>
                           ) : (
-                            <span className="badge bg-danger">Rejected By</span>
+                            // Alur lama: tidak wajib isi hasil kerja.
+                            "-"
                           )}
-                          <br />
-                          {item.approve_via_link
-                            ? "LINK APPROVAL"
-                            : item.user?.name?.toUpperCase()}
+                          {isAdmin && item.uuid && (
+                            <div className="d-grid mt-2">
+                              <button
+                                className="btn btn-outline-primary btn-sm"
+                                type="button"
+                                onClick={() => handleCopyLink(item.uuid!)}
+                              >
+                                Copy Link
+                              </button>
+                            </div>
+                          )}
                         </td>
                       </tr>
                     ))
                   ) : (
                     <tr>
-                      <td colSpan={9} align="center">
+                      <td colSpan={10} align="center">
                         No data available
                       </td>
                     </tr>
