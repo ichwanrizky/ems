@@ -13,9 +13,10 @@
  * submit. Step terakhir = step final: keputusan di step ini yang menentukan
  * status akhir pengajuan, step lain hanya rekomendasi.
  *
- * Data orang per role (pegawai_id, label, no WA) dibaca dari ENV
- * OT_APPROVER_{ROLE}_* di server (lihat ApprovalOvertime.tsx). File ini hanya
- * berisi konstanta, jadi aman diimport dari client component.
+ * Data orang per role (pegawai, label, no WA) dibaca dari tabel
+ * approver_overtime, diatur di menu Config → APPROVER OT (lihat
+ * ApprovalOvertime.tsx). File ini hanya berisi konstanta, jadi aman diimport
+ * dari client component.
  */
 
 // Pilihan kategori di menu Config → Sub Department.
@@ -37,7 +38,16 @@ export type RoleApproverOvertime =
   | "GM"
   | "DIRECTOR";
 
-// Label default kalau OT_APPROVER_{ROLE}_ROLE belum diset.
+// Urutan tampil di menu Config → APPROVER OT.
+export const ROLE_APPROVER_OVERTIME: RoleApproverOvertime[] = [
+  "SPV",
+  "HR_OFFICER",
+  "OPS_MANAGER",
+  "GM",
+  "DIRECTOR",
+];
+
+// Label default role (kalau label di tabel approver_overtime kosong).
 export const ROLE_APPROVER_OVERTIME_LABEL: Record<RoleApproverOvertime, string> =
   {
     SPV: "Supervisor",

@@ -19,6 +19,7 @@ import {
   approvalPengajuanOt,
   deletePengajuanOt,
   getPengajuanOt,
+  resendApprovalOt,
 } from "../_libs/action";
 import { DisplayFullDate, DisplayHour } from "@/libs/DisplayDate";
 import { STATUS_APPROVAL_OVERTIME } from "@/libs/AlurOvertime";
@@ -53,6 +54,9 @@ export default function OTPengajuanView(props: Props) {
   });
 
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  // Kirim ulang WA approver: ADMINISTRATOR atau user dengan akses update.
+  const canResend = isAdmin || accessMenu.update;
+  const [isResending, setIsResending] = useState<isLoadingProps>({});
   const [bypassData, setBypassData] = useState<{
     pengajuan: PengajuanOvertimeProps;
     step: PengajuanOvertimeApprovalProps;
@@ -196,6 +200,31 @@ export default function OTPengajuanView(props: Props) {
     return;
   };
 
+  const handleResend = async (step: PengajuanOvertimeApprovalProps) => {
+    if (!confirm(`Kirim ulang WA ke ${step.role_label}?`)) return;
+
+    setIsResending((prev) => ({ ...prev, [step.id]: true }));
+    try {
+      const result = await resendApprovalOt(step.id);
+      setAlertPage({
+        status: true,
+        color: result.status ? "success" : "danger",
+        message: result.status ? "Success" : "Failed",
+        subMessage: result.message,
+      });
+      if (result.status) fetchData(debouncedSearchTerm, filter);
+    } catch (error) {
+      setAlertPage({
+        status: true,
+        color: "danger",
+        message: "Error",
+        subMessage: "Something went wrong, please refresh and try again",
+      });
+    } finally {
+      setIsResending((prev) => ({ ...prev, [step.id]: false }));
+    }
+  };
+
   const handleCopyLink = async (uuid: string) => {
     const link = `${window.location.origin}/approval-ot/${uuid}`;
     try {
@@ -273,12 +302,12 @@ export default function OTPengajuanView(props: Props) {
                     <th style={{ width: "1%" }}></th>
                     <th style={{ width: "1%" }}>NO</th>
                     <th style={{ width: "10%" }}>DEPT.</th>
-                    <th>NAMA</th>
-                    <th style={{ width: "15%" }}>TANGGAL</th>
+                    <th style={{ width: "10%" }}>NAMA</th>
+                    <th style={{ width: "8%" }}>TANGGAL</th>
                     <th style={{ width: "5%" }}>JAM</th>
                     <th style={{ width: "10%" }}>JOB DESK</th>
                     <th style={{ width: "10%" }}>REMARK</th>
-                    <th style={{ width: "15%" }}>APPROVAL</th>
+                    <th style={{ minWidth: 380 }}>APPROVAL</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -331,9 +360,17 @@ export default function OTPengajuanView(props: Props) {
                           ))}
                         </td>
                         <td align="center" className="text-nowrap">
+                          {/* "Selasa, 1 Desember 2026" → 2 baris supaya kolom APPROVAL lebih lebar */}
                           {new Date(item.tanggal)
                             .toLocaleString("id-ID", DisplayFullDate)
-                            .replaceAll(".", ":")}
+                            .replaceAll(".", ":")
+                            .split(", ")
+                            .map((part, i) => (
+                              <React.Fragment key={i}>
+                                {i > 0 && <br />}
+                                {part}
+                              </React.Fragment>
+                            ))}
                         </td>
                         <td align="center" className="text-nowrap">
                           {new Date(item.jam_from)
@@ -379,28 +416,67 @@ export default function OTPengajuanView(props: Props) {
                                     </>
                                   )}
                                 </small>
-                                {isAdmin && step.status === 0 && (
-                                  <button
-                                    className="btn btn-outline-warning btn-sm"
-                                    type="button"
-                                    title={`Bypass ${step.role_label}`}
-                                    onClick={() =>
-                                      setBypassData({ pengajuan: item, step })
-                                    }
-                                  >
-                                    <i className="bi bi-shield-check" />
-                                  </button>
-                                )}
-                                {isAdmin && step.uuid && (
-                                  <button
-                                    className="btn btn-outline-primary btn-sm"
-                                    type="button"
-                                    title={`Copy link ${step.role_label}`}
-                                    onClick={() => handleCopyLink(step.uuid!)}
-                                  >
-                                    <i className="bi bi-link-45deg" />
-                                  </button>
-                                )}
+                                <div className="btn-group btn-group-sm flex-shrink-0">
+                                  {/* Hijau = WA terakhir terkirim, merah = belum pernah terkirim */}
+                                  {canResend && step.status === 0 && (
+                                    <button
+                                      className={`btn ${
+                                        step.notified_at
+                                          ? "btn-outline-success"
+                                          : "btn-outline-danger"
+                                      }`}
+                                      type="button"
+                                      title={`Kirim ulang WA ${step.role_label}${
+                                        step.notified_at
+                                          ? ` (terakhir terkirim ${new Date(
+                                              step.notified_at
+                                            )
+                                              .toLocaleString("id-ID", {
+                                                ...DisplayHour,
+                                                day: "2-digit",
+                                                month: "2-digit",
+                                                timeZone: "UTC",
+                                              })
+                                              .replaceAll(".", ":")})`
+                                          : " (WA belum terkirim)"
+                                      }`}
+                                      disabled={isResending[step.id]}
+                                      onClick={() => handleResend(step)}
+                                    >
+                                      {isResending[step.id] ? (
+                                        <span
+                                          className="spinner-border spinner-border-sm"
+                                          role="status"
+                                          aria-hidden="true"
+                                        ></span>
+                                      ) : (
+                                        <i className="bi bi-whatsapp" />
+                                      )}
+                                    </button>
+                                  )}
+                                  {isAdmin && step.status === 0 && (
+                                    <button
+                                      className="btn btn-outline-warning"
+                                      type="button"
+                                      title={`Bypass ${step.role_label}`}
+                                      onClick={() =>
+                                        setBypassData({ pengajuan: item, step })
+                                      }
+                                    >
+                                      <i className="bi bi-shield-check" />
+                                    </button>
+                                  )}
+                                  {isAdmin && step.uuid && (
+                                    <button
+                                      className="btn btn-outline-primary"
+                                      type="button"
+                                      title={`Copy link ${step.role_label}`}
+                                      onClick={() => handleCopyLink(step.uuid!)}
+                                    >
+                                      <i className="bi bi-link-45deg" />
+                                    </button>
+                                  )}
+                                </div>
                               </div>
                             );
                           })}

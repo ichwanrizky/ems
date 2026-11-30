@@ -63,7 +63,12 @@ export const determineAlurOvertime = async (
       return { status: true, message: "OK", alur: "PROJECT" };
     case "OFFICE": {
       // HR Officer tidak meng-approve pengajuannya sendiri → langsung GM.
-      const hrOfficer = Number(process.env.OT_APPROVER_HR_OFFICER_PEGAWAI_ID);
+      const hrOfficer = (
+        await prisma.approver_overtime.findUnique({
+          select: { pegawai_id: true },
+          where: { role: "HR_OFFICER" },
+        })
+      )?.pegawai_id;
       return {
         status: true,
         message: "OK",
@@ -82,14 +87,12 @@ export const determineAlurOvertime = async (
 };
 
 /**
- * Susun daftar approver untuk satu alur dari ENV OT_APPROVER_{ROLE}_*:
- *   _PEGAWAI_ID  id di tabel pegawai
- *   _ROLE        label role (tampil di WA / halaman approval)
- *   _PHONE       nomor WA
+ * Susun daftar approver untuk satu alur dari tabel approver_overtime (menu
+ * Config → APPROVER OT): pegawai, label role (tampil di WA / halaman
+ * approval), dan nomor WA per role.
  *
- * Konfigurasi wajib lengkap: tanpa bypass admin, pengajuan yang approver-nya
- * tidak bisa dihubungi akan menggantung selamanya. Jadi lebih baik submit
- * gagal dengan pesan jelas.
+ * Konfigurasi wajib lengkap: pengajuan yang approver-nya tidak bisa dihubungi
+ * akan menggantung, jadi lebih baik submit gagal dengan pesan jelas.
  */
 export const resolveApproverOvertime = async (
   alurKey: string
@@ -103,57 +106,202 @@ export const resolveApproverOvertime = async (
     return { status: false, message: "Alur approval tidak valid" };
   }
 
+  const rows = await prisma.approver_overtime.findMany({
+    select: {
+      role: true,
+      role_label: true,
+      phone: true,
+      pegawai: { select: { id: true, nama: true } },
+    },
+    where: { role: { in: alur.steps } },
+  });
+
   const steps = alur.steps.map((role, index) => ({
     urutan: index + 1,
     role,
-    role_label:
-      process.env[`OT_APPROVER_${role}_ROLE`]?.trim() ||
-      ROLE_APPROVER_OVERTIME_LABEL[role],
-    pegawai_id: Number(process.env[`OT_APPROVER_${role}_PEGAWAI_ID`]),
-    phone: process.env[`OT_APPROVER_${role}_PHONE`]?.trim() || "",
+    row: rows.find((item) => item.role === role),
     is_final: index === alur.steps.length - 1,
   }));
 
   const invalid = steps.filter(
-    (item) =>
-      !Number.isInteger(item.pegawai_id) ||
-      item.pegawai_id <= 0 ||
-      item.phone.replace(/\D/g, "").length < 10
+    (item) => !item.row || item.row.phone.replace(/\D/g, "").length < 10
   );
   if (invalid.length > 0) {
     return {
       status: false,
-      message: `Konfigurasi approver OT belum lengkap, cek ENV: ${invalid
-        .map((item) => `OT_APPROVER_${item.role}_PEGAWAI_ID / _PHONE`)
-        .join(", ")}`,
-    };
-  }
-
-  const pegawai = await prisma.pegawai.findMany({
-    select: { id: true, nama: true },
-    where: { id: { in: steps.map((item) => item.pegawai_id) } },
-  });
-
-  const missing = steps.filter(
-    (item) => !pegawai.some((p) => p.id === item.pegawai_id)
-  );
-  if (missing.length > 0) {
-    return {
-      status: false,
-      message: `Pegawai approver OT tidak ditemukan, cek ENV: ${missing
-        .map((item) => `OT_APPROVER_${item.role}_PEGAWAI_ID=${item.pegawai_id}`)
-        .join(", ")}`,
+      message: `Approver OT belum lengkap (${invalid
+        .map((item) => ROLE_APPROVER_OVERTIME_LABEL[item.role])
+        .join(", ")}), atur di menu Config → APPROVER OT`,
     };
   }
 
   return {
     status: true,
     message: "OK",
-    data: steps.map((item) => ({
-      ...item,
-      nama: pegawai.find((p) => p.id === item.pegawai_id)?.nama || "",
+    data: steps.map(({ urutan, role, row, is_final }) => ({
+      urutan,
+      role,
+      role_label: row!.role_label || ROLE_APPROVER_OVERTIME_LABEL[role],
+      pegawai_id: row!.pegawai.id,
+      nama: row!.pegawai.nama,
+      phone: row!.phone,
+      is_final,
     })),
   };
+};
+
+/**
+ * Kirim link approval ke WA approver tiap step secara paralel. Tiap approver
+ * dapat link sendiri (uuid baris pengajuan_overtime_approval), jadi link SPV
+ * tidak bisa dipakai untuk memutuskan step Director. Yang berhasil terkirim
+ * dicatat di notified_at.
+ *
+ * stepIds kosong = semua step (saat submit). Diisi = kirim ulang (tombol
+ * resend di menu Pengajuan OT). Nomor WA dibaca dari approver_overtime sesuai
+ * role step, dan hanya kalau orangnya masih sama dengan snapshot step. Kalau
+ * approver role itu sudah diganti, step lama tidak dikirim ke orang baru.
+ * Bukan server action (file ini tanpa "use server").
+ */
+export const sendNotifikasiApprovalOvertime = async (
+  pengajuanId: number,
+  options: { stepIds?: number[]; kirimUlang?: boolean } = {}
+): Promise<{ status: boolean; message: string }> => {
+  try {
+    const ot = await prisma.pengajuan_overtime.findUnique({
+      where: { id: pengajuanId },
+      select: {
+        tanggal: true,
+        jam_from: true,
+        jam_to: true,
+        job_desc: true,
+        remark: true,
+        department: { select: { nama_department: true } },
+        sub_department: { select: { nama_sub_department: true } },
+        created_user: { select: { name: true } },
+        pengajuan_overtime_pegawai: {
+          select: { pegawai: { select: { nama: true } } },
+          orderBy: { pegawai: { nama: "asc" } },
+        },
+        pengajuan_overtime_approval: {
+          select: {
+            id: true,
+            uuid: true,
+            role: true,
+            role_label: true,
+            is_final: true,
+            approver_pegawai_id: true,
+            approver_pegawai: { select: { nama: true } },
+          },
+          where: options.stepIds ? { id: { in: options.stepIds } } : {},
+          orderBy: { urutan: "asc" },
+        },
+      },
+    });
+
+    if (!ot) {
+      return { status: false, message: "Pengajuan tidak ditemukan" };
+    }
+    if (ot.pengajuan_overtime_approval.length === 0) {
+      return { status: false, message: "Step approval tidak ditemukan" };
+    }
+
+    const approver = await prisma.approver_overtime.findMany({
+      select: { role: true, pegawai_id: true, phone: true },
+      where: {
+        role: { in: ot.pengajuan_overtime_approval.map((item) => item.role) },
+      },
+    });
+
+    const jam = (d: Date) =>
+      new Date(d).toLocaleTimeString("id-ID", {
+        hour: "2-digit",
+        minute: "2-digit",
+        timeZone: "UTC",
+      });
+
+    const pegawai = ot.pengajuan_overtime_pegawai.map(
+      (item, index) => `${index + 1}. ${item.pegawai.nama}`
+    );
+
+    const results = await Promise.all(
+      ot.pengajuan_overtime_approval.map(async (step) => {
+        const phone = approver.find(
+          (item) =>
+            item.role === step.role &&
+            item.pegawai_id === step.approver_pegawai_id
+        )?.phone;
+        if (!phone) {
+          return {
+            role: step.role_label,
+            status: false,
+            message: `approver ${step.role_label} di Config → APPROVER OT sudah bukan ${step.approver_pegawai.nama}, pakai bypass atau Copy Link`,
+          };
+        }
+
+        const link = `${process.env.NEXTAUTH_URL}/approval-ot/${step.uuid}`;
+
+        const message = [
+          options.kirimUlang
+            ? "*PENGAJUAN LEMBUR (OT) (KIRIM ULANG)*"
+            : "*PENGAJUAN LEMBUR (OT) BARU*",
+          "",
+          `Yth. Bapak/Ibu ${step.approver_pegawai.nama} (${step.role_label}),`,
+          "Ada pengajuan lembur yang menunggu persetujuan Bapak/Ibu dengan rincian berikut:",
+          "",
+          `👤 Diajukan oleh : ${ot.created_user?.name || "-"}`,
+          `📅 Tanggal : ${new Date(ot.tanggal).toLocaleDateString(
+            "id-ID",
+            DisplayFullDate
+          )}`,
+          `⏰ Jam : ${jam(ot.jam_from)} - ${jam(ot.jam_to)} WIB`,
+          `🏢 Departemen : ${ot.department.nama_department} / ${ot.sub_department.nama_sub_department}`,
+          `👥 Pegawai (${pegawai.length} orang) :`,
+          ...pegawai,
+          `📝 Job Desc : ${ot.job_desc || "-"}`,
+          `💬 Remark : ${ot.remark || "-"}`,
+          "",
+          step.is_final
+            ? "Bapak/Ibu adalah *approval final*: keputusan Bapak/Ibu menentukan status akhir pengajuan ini."
+            : "Persetujuan Bapak/Ibu menjadi *rekomendasi*; keputusan akhir ada di approval final.",
+          "",
+          "Silakan tinjau lalu *Setujui* atau *Tolak* pengajuan ini melalui link berikut:",
+          link,
+          "",
+          "_Link ini khusus untuk Bapak/Ibu, mohon tidak diteruskan._",
+          "_Pesan ini dikirim otomatis oleh sistem EMS. Mohon tidak membalas pesan ini._",
+        ].join("\n");
+
+        const sent = await sendWhatsApp(phone, message);
+        if (sent.status) {
+          await prisma.pengajuan_overtime_approval.update({
+            where: { id: step.id },
+            data: { notified_at: DateNowFormat() },
+          });
+        }
+
+        return { role: step.role_label, ...sent };
+      })
+    );
+
+    const failed = results.filter((item) => !item.status);
+    if (failed.length > 0) {
+      return {
+        status: false,
+        message: `WA terkirim ${results.length - failed.length}/${
+          results.length
+        }. Gagal: ${failed
+          .map((item) => `${item.role} (${item.message})`)
+          .join("; ")}`,
+      };
+    }
+
+    return {
+      status: true,
+      message: `WA terkirim ${results.length}/${results.length}`,
+    };
+  } catch (error: any) {
+    return { status: false, message: error?.message ?? "Unknown error" };
+  }
 };
 
 /**

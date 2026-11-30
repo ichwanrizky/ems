@@ -186,6 +186,7 @@ model user {
   pengajuan_overtime pengajuan_overtime[] @relation("pengajuan_overtime_approve_by")
   pengajuan_overtime_created pengajuan_overtime[] @relation("pengajuan_overtime_created_by")
   pengajuan_overtime_approval_acted pengajuan_overtime_approval[] @relation("pengajuan_overtime_approval_acted_by")
+  approver_overtime_updated approver_overtime[] @relation("approver_overtime_updated_by")
 
   @@index([username], map: "user_username")
   @@index([role_id], map: "user_role_id")
@@ -260,6 +261,7 @@ model pegawai {
   request_session_izin       request_session_izin[]
   pengajuan_overtime_pegawai pengajuan_overtime_pegawai[]
   pengajuan_overtime_approval pengajuan_overtime_approval[]
+  approver_overtime          approver_overtime[]
   overtime                   overtime[]
   master_gaji_pegawai        master_gaji_pegawai[]
   adjustment                 adjustment[]
@@ -450,6 +452,24 @@ model pengajuan_overtime_approval {
   @@unique([pengajuan_overtime_id, urutan])
   @@index([approver_pegawai_id])
   @@index([acted_by])
+}
+
+// Approver pengajuan OT per role (menu Config → APPROVER OT). role = kunci step
+// di ALUR_OVERTIME (src/libs/AlurOvertime.tsx). Dibaca saat submit lalu
+// di-snapshot ke pengajuan_overtime_approval; phone dipakai juga saat kirim ulang WA.
+model approver_overtime {
+  id           Int       @id @default(autoincrement())
+  role         String    @unique
+  role_label   String
+  pegawai_id   Int
+  pegawai      pegawai   @relation(fields: [pegawai_id], references: [id])
+  phone        String
+  updated_at   DateTime? @db.DateTime(0)
+  updated_by   Int?
+  updated_user user?     @relation("approver_overtime_updated_by", fields: [updated_by], references: [id], onDelete: SetNull)
+
+  @@index([pegawai_id])
+  @@index([updated_by])
 }
 
 model pengajuan_overtime_pegawai {

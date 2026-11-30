@@ -675,3 +675,30 @@ export type ReportAttdProps = {
   overtime: number;
   overtime_total: number;
 };
+
+// Menu Config → APPROVER OT: satu baris per role (data null = belum diatur).
+export type ApproverOvertimeConfigProps = {
+  role: string;
+  default_label: string;
+  // Alur yang memakai role ini, mis. "Project", "Office (FINAL)".
+  alur: string[];
+  data: {
+    role_label: string;
+    phone: string;
+    pegawai: {
+      id: number;
+      nama: string;
+      is_active: boolean;
+    };
+    updated_at: Date | null;
+    updated_user: {
+      name: string | null;
+    } | null;
+  } | null;
+};
+
+export type PegawaiApproverOvertimeProps = {
+  id: number;
+  nama: string;
+  telp: string;
+};
