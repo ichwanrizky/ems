@@ -301,13 +301,13 @@ export default function OTPengajuanView(props: Props) {
                   <tr>
                     <th style={{ width: "1%" }}></th>
                     <th style={{ width: "1%" }}>NO</th>
-                    <th style={{ width: "10%" }}>DEPT.</th>
-                    <th style={{ width: "10%" }}>NAMA</th>
-                    <th style={{ width: "8%" }}>TANGGAL</th>
+                    <th style={{ width: "9%" }}>DEPT.</th>
+                    <th style={{ width: "14%" }}>NAMA</th>
+                    <th style={{ width: "9%" }}>TANGGAL</th>
                     <th style={{ width: "5%" }}>JAM</th>
-                    <th style={{ width: "10%" }}>JOB DESK</th>
-                    <th style={{ width: "10%" }}>REMARK</th>
-                    <th style={{ minWidth: 380 }}>APPROVAL</th>
+                    <th style={{ width: "16%" }}>JOB DESK</th>
+                    <th style={{ width: "16%" }}>REMARK</th>
+                    <th style={{ width: "28%", minWidth: 360 }}>APPROVAL</th>
                   </tr>
                 </thead>
                 <tbody>
