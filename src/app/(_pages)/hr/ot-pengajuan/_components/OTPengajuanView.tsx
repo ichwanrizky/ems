@@ -302,12 +302,12 @@ export default function OTPengajuanView(props: Props) {
                     <th style={{ width: "1%" }}></th>
                     <th style={{ width: "1%" }}>NO</th>
                     <th style={{ width: "9%" }}>DEPT.</th>
-                    <th style={{ width: "14%" }}>NAMA</th>
+                    <th style={{ width: "16%" }}>NAMA</th>
                     <th style={{ width: "9%" }}>TANGGAL</th>
                     <th style={{ width: "5%" }}>JAM</th>
-                    <th style={{ width: "16%" }}>JOB DESK</th>
-                    <th style={{ width: "16%" }}>REMARK</th>
-                    <th style={{ width: "28%", minWidth: 360 }}>APPROVAL</th>
+                    <th style={{ width: "18%" }}>JOB DESK</th>
+                    <th style={{ width: "18%" }}>REMARK</th>
+                    <th style={{ width: "22%", minWidth: 290 }}>APPROVAL</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -398,7 +398,8 @@ export default function OTPengajuanView(props: Props) {
                                   className={`badge bg-${status.color} flex-shrink-0`}
                                   style={{ minWidth: 70 }}
                                 >
-                                  {status.label}
+                                  {/* Kolom sempit: "MENUNGGU APPROVAL" disingkat */}
+                                  {step.status === 0 ? "MENUNGGU" : status.label}
                                 </span>
                                 <small className="flex-grow-1">
                                   {step.role_label?.toUpperCase()}
