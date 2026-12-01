@@ -20,6 +20,7 @@ import {
   deletePengajuanOt,
   getPengajuanOt,
   resendApprovalOt,
+  resendBulkApprovalOt,
 } from "../_libs/action";
 import { DisplayFullDate, DisplayHour } from "@/libs/DisplayDate";
 import { STATUS_APPROVAL_OVERTIME } from "@/libs/AlurOvertime";
@@ -65,6 +66,15 @@ export default function OTPengajuanView(props: Props) {
   const [pengajuanOTData, setPengajuanOTData] = useState(
     [] as PengajuanOvertimeProps[]
   );
+
+  // Step bertombol WA merah (masih menunggu & WA belum pernah terkirim) yang
+  // tampil di tabel, untuk tombol kirim WA massal.
+  const stepBelumTerkirim = pengajuanOTData.flatMap((item) =>
+    item.pengajuan_overtime_approval.filter(
+      (step) => step.status === 0 && !step.notified_at
+    )
+  );
+  const [isBulkResending, setIsBulkResending] = useState(false);
 
   useEffect(() => {
     if (alertPage.status) {
@@ -225,6 +235,49 @@ export default function OTPengajuanView(props: Props) {
     }
   };
 
+  const handleBulkResend = async () => {
+    const jumlahPengajuan = new Set(
+      pengajuanOTData
+        .filter((item) =>
+          item.pengajuan_overtime_approval.some(
+            (step) => step.status === 0 && !step.notified_at
+          )
+        )
+        .map((item) => item.id)
+    ).size;
+    if (
+      !confirm(
+        `Kirim WA ke ${stepBelumTerkirim.length} approver yang belum menerima notifikasi (${jumlahPengajuan} pengajuan)?`
+      )
+    )
+      return;
+
+    setIsBulkResending(true);
+    try {
+      const result = await resendBulkApprovalOt(
+        stepBelumTerkirim.map((step) => step.id)
+      );
+      setAlertPage({
+        status: true,
+        color: result.status ? "success" : "danger",
+        message: result.status ? "Success" : "Failed",
+        subMessage: result.message,
+      });
+      // Refresh juga saat sebagian gagal, supaya tombol yang sudah terkirim
+      // berubah hijau.
+      fetchData(debouncedSearchTerm, filter);
+    } catch (error) {
+      setAlertPage({
+        status: true,
+        color: "danger",
+        message: "Error",
+        subMessage: "Something went wrong, please refresh and try again",
+      });
+    } finally {
+      setIsBulkResending(false);
+    }
+  };
+
   const handleCopyLink = async (uuid: string) => {
     const link = `${window.location.origin}/approval-ot/${uuid}`;
     try {
@@ -274,6 +327,31 @@ export default function OTPengajuanView(props: Props) {
 
         <div className="col-auto">
           <div className="d-flex align-items-center gap-2 justify-content-lg-end">
+            {canResend && stepBelumTerkirim.length > 0 && (
+              <button
+                className="btn btn-outline-danger px-3"
+                type="button"
+                title="Kirim WA ke semua approver yang tombol WA-nya merah (belum terkirim)"
+                disabled={isBulkResending || loadingPage}
+                onClick={handleBulkResend}
+              >
+                {isBulkResending ? (
+                  <>
+                    <span
+                      className="spinner-border spinner-border-sm me-2"
+                      role="status"
+                      aria-hidden="true"
+                    ></span>
+                    MENGIRIM WA ...
+                  </>
+                ) : (
+                  <>
+                    <i className="bi bi-whatsapp me-2" />
+                    KIRIM WA BELUM TERKIRIM ({stepBelumTerkirim.length})
+                  </>
+                )}
+              </button>
+            )}
             {accessMenu.insert && (
               <Button
                 type="createTable"
