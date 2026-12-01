@@ -3,7 +3,7 @@
 import { DateNowFormat } from "@/libs/DateFormat";
 import { HandleError } from "@/libs/Error";
 import prisma from "@/libs/Prisma";
-const bcrypt = require("bcrypt");
+const bcrypt = require("bcryptjs");
 
 export const getUserLuar = async (
   search?: string,

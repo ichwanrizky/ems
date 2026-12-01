@@ -5,7 +5,7 @@ import { DateNowFormat } from "@/libs/DateFormat";
 import { HandleError } from "@/libs/Error";
 import prisma from "@/libs/Prisma";
 import { PegawaiCreateProps, PegawaiProps } from "@/types";
-const bcrypt = require("bcrypt");
+const bcrypt = require("bcryptjs");
 
 export const getPegawai = async (
   search?: string,

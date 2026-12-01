@@ -1,7 +1,7 @@
 import { NextAuthOptions } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import prisma from "@/libs/Prisma";
-const bcrypt = require("bcrypt");
+const bcrypt = require("bcryptjs");
 
 export const authOptions: NextAuthOptions = {
   session: {

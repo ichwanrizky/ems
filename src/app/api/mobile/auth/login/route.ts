@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import prisma from "@/libs/Prisma";
 import { DateNowFormat } from "@/libs/DateFormat";
 
-const bcrypt = require("bcrypt");
+const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 
 export async function POST(req: Request) {
