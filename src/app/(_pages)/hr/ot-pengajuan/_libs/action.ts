@@ -9,6 +9,7 @@ import {
   processApprovalOvertime,
   resolveApproverOvertime,
   sendNotifikasiApprovalOvertime,
+  sendNotifikasiApprovalOvertimeMassal,
   sendNotifikasiHasilOvertime,
   SUDAH_DIPUTUSKAN,
 } from "@/libs/ApprovalOvertime";
@@ -704,17 +705,14 @@ export const resendApprovalOt = async (
   }
 };
 
-// Jeda antar pengajuan saat kirim WA massal, supaya nomor WA pengirim tidak
-// dianggap spam oleh WhatsApp.
-const JEDA_KIRIM_MASSAL_MS = 1000;
-
 /**
  * Kirim WA link approval sekaligus ke semua step yang belum pernah terkirim
  * (tombol WA merah), mis. setelah WA gateway sempat error. stepIds = step
  * bertombol merah yang tampil di menu; divalidasi ulang di sini: masih
  * menunggu, belum pernah terkirim, pengajuan masih pending, dan sub department
- * pengajuan masuk akses user. Dikirim per pengajuan secara berurutan dengan
- * jeda (approver dalam satu pengajuan tetap paralel, sama seperti saat submit).
+ * pengajuan masuk akses user. Pesan digabung per approver dengan jeda acak dan
+ * batas per sekali kirim (sendNotifikasiApprovalOvertimeMassal), supaya nomor
+ * WA pengirim tidak dianggap spam oleh WhatsApp.
  */
 export const resendBulkApprovalOt = async (
   stepIds: number[]
@@ -745,7 +743,7 @@ export const resendBulkApprovalOt = async (
     }
 
     const steps = await prisma.pengajuan_overtime_approval.findMany({
-      select: { id: true, pengajuan_overtime_id: true },
+      select: { id: true },
       where: {
         id: { in: ids },
         status: 0,
@@ -761,7 +759,6 @@ export const resendBulkApprovalOt = async (
           },
         },
       },
-      orderBy: [{ pengajuan_overtime_id: "asc" }, { urutan: "asc" }],
     });
 
     if (steps.length === 0) {
@@ -771,56 +768,14 @@ export const resendBulkApprovalOt = async (
       };
     }
 
-    const perPengajuan = new Map<number, number[]>();
-    for (const step of steps) {
-      const list = perPengajuan.get(step.pengajuan_overtime_id) || [];
-      list.push(step.id);
-      perPengajuan.set(step.pengajuan_overtime_id, list);
+    const sent = await sendNotifikasiApprovalOvertimeMassal(
+      steps.map((item) => item.id)
+    );
+    if (!sent.status) {
+      console.error(`[WA] kirim massal pengajuan OT: ${sent.message}`);
     }
 
-    const alasanGagal = new Set<string>();
-    let urutan = 0;
-    for (const [pengajuanId, stepIdsPengajuan] of perPengajuan) {
-      if (urutan++ > 0) {
-        await new Promise((resolve) =>
-          setTimeout(resolve, JEDA_KIRIM_MASSAL_MS)
-        );
-      }
-
-      const sent = await sendNotifikasiApprovalOvertime(pengajuanId, {
-        stepIds: stepIdsPengajuan,
-        kirimUlang: true,
-      });
-      if (!sent.status) {
-        console.error(
-          `[WA] kirim massal pengajuan OT ${pengajuanId}: ${sent.message}`
-        );
-        alasanGagal.add(
-          sent.message.replace(/^WA terkirim \d+\/\d+\. Gagal: /, "")
-        );
-      }
-    }
-
-    // Hitung dari notified_at: hanya step yang benar-benar terkirim yang diisi.
-    const terkirim = await prisma.pengajuan_overtime_approval.count({
-      where: {
-        id: { in: steps.map((item) => item.id) },
-        notified_at: { not: null },
-      },
-    });
-
-    const ringkasan = `WA terkirim ${terkirim}/${steps.length} approver (${perPengajuan.size} pengajuan)`;
-    if (terkirim < steps.length) {
-      return {
-        status: false,
-        message: `${ringkasan}. Gagal: ${Array.from(alasanGagal).join("; ")}`,
-      };
-    }
-
-    return {
-      status: true,
-      message: ringkasan,
-    };
+    return sent;
   } catch (error) {
     return HandleError(error) as any;
   }

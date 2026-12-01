@@ -236,18 +236,12 @@ export default function OTPengajuanView(props: Props) {
   };
 
   const handleBulkResend = async () => {
-    const jumlahPengajuan = new Set(
-      pengajuanOTData
-        .filter((item) =>
-          item.pengajuan_overtime_approval.some(
-            (step) => step.status === 0 && !step.notified_at
-          )
-        )
-        .map((item) => item.id)
+    const jumlahApprover = new Set(
+      stepBelumTerkirim.map((step) => step.approver_pegawai.nama)
     ).size;
     if (
       !confirm(
-        `Kirim WA ke ${stepBelumTerkirim.length} approver yang belum menerima notifikasi (${jumlahPengajuan} pengajuan)?`
+        `Kirim WA untuk ${stepBelumTerkirim.length} approval yang belum terkirim?\n\nDigabung jadi 1 pesan per approver (${jumlahApprover} approver), dengan jeda 5–15 detik antar pesan. Proses bisa 1–2 menit, tunggu sampai hasilnya muncul.`
       )
     )
       return;
@@ -257,12 +251,11 @@ export default function OTPengajuanView(props: Props) {
       const result = await resendBulkApprovalOt(
         stepBelumTerkirim.map((step) => step.id)
       );
-      setAlertPage({
-        status: true,
-        color: result.status ? "success" : "danger",
-        message: result.status ? "Success" : "Failed",
-        subMessage: result.message,
-      });
+      // Ringkasan (sisa kena batas / yang gagal) terlalu panjang untuk Alert
+      // yang hilang dalam 2 detik, jadi pakai dialog.
+      window.alert(
+        `${result.status ? "Berhasil" : "Ada yang gagal"}\n\n${result.message}`
+      );
       // Refresh juga saat sebagian gagal, supaya tombol yang sudah terkirim
       // berubah hijau.
       fetchData(debouncedSearchTerm, filter);
