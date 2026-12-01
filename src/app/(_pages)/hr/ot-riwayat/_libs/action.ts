@@ -180,6 +180,97 @@ export const getRiwayatOt = async (
   }
 };
 
+/**
+ * Batalkan approval pengajuan OT (khusus ADMINISTRATOR, role_id 1): pengajuan
+ * yang sudah disetujui / ditolak kembali MENUNGGU dan pindah lagi ke menu
+ * Pengajuan OT.
+ * - Data lembur hasil generate (tabel overtime) dihapus. Gaji yang sudah
+ *   di-generate tidak ikut berubah.
+ * - Semua step approver di-reset ke menunggu (keputusan, catatan, bypass
+ *   dihapus), jadi link WA approver yang sama bisa dipakai memutuskan ulang.
+ *   notified_at dibiarkan: WA sudah pernah diterima, kirim ulang manual dari
+ *   tombol WA di menu Pengajuan OT kalau perlu.
+ * - Pengajuan alur lama (tanpa step approval) kembali bisa Accept / Reject.
+ * - hasil_kerja tidak dihapus, supaya tidak hilang kalau disetujui lagi.
+ */
+export const batalkanApprovalOt = async (
+  id: number
+): Promise<{
+  status: boolean;
+  message: string;
+}> => {
+  try {
+    const session: any = await getServerSession(authOptions);
+    if (!session || Number(session.user.role_id) !== 1) {
+      return {
+        status: false,
+        message: "Batalkan approval hanya untuk ADMINISTRATOR",
+      };
+    }
+
+    const result = await prisma.$transaction(async (tx) => {
+      // Hanya pengajuan yang sudah diputuskan (1 approve / 2 reject).
+      const updated = await tx.pengajuan_overtime.updateMany({
+        where: {
+          id: Number(id),
+          status: { in: [1, 2] },
+          sub_department_id: {
+            in: session.user.access_sub_department.map(
+              (item: any) => item.sub_department.id
+            ),
+          },
+        },
+        data: {
+          status: 0,
+          approve_by: null,
+          approve_date: null,
+          approve_via_link: false,
+        },
+      });
+
+      if (updated.count === 0) {
+        return false;
+      }
+
+      await tx.overtime.deleteMany({
+        where: {
+          pengajuan_overtime_id: Number(id),
+        },
+      });
+
+      await tx.pengajuan_overtime_approval.updateMany({
+        where: {
+          pengajuan_overtime_id: Number(id),
+        },
+        data: {
+          status: 0,
+          catatan: null,
+          acted_at: null,
+          acted_by: null,
+          is_bypass: false,
+        },
+      });
+
+      return true;
+    });
+
+    if (!result) {
+      return {
+        status: false,
+        message: "Pengajuan tidak ditemukan atau sudah menunggu approval",
+      };
+    }
+
+    return {
+      status: true,
+      message:
+        "Approval dibatalkan, pengajuan kembali menunggu di menu Pengajuan OT",
+    };
+  } catch (error) {
+    return HandleError(error) as any;
+  }
+};
+
 export const deleteRiwayatOt = async (
   id: number
 ): Promise<{

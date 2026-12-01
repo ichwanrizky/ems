@@ -9,7 +9,11 @@ import {
 import FilterSection from "@/components/FilterSection";
 import FilterDept from "@/components/FilterDept";
 import React, { useEffect, useState } from "react";
-import { deleteRiwayatOt, getRiwayatOt } from "../_libs/action";
+import {
+  batalkanApprovalOt,
+  deleteRiwayatOt,
+  getRiwayatOt,
+} from "../_libs/action";
 import Alert from "@/components/Alert";
 import Button from "@/components/Button";
 import { DisplayFullDate, DisplayHour } from "@/libs/DisplayDate";
@@ -161,6 +165,69 @@ export default function OTRiwayatView(props: Props) {
 
     return;
   };
+
+  // Khusus ADMINISTRATOR: pengajuan kembali MENUNGGU di menu Pengajuan OT.
+  const handleBatalkanApproval = async (item: RiwayatOvertimeProps) => {
+    if (
+      !confirm(
+        `Batalkan approval pengajuan OT ini?\n\n- Status kembali MENUNGGU dan pengajuan pindah ke menu Pengajuan OT\n- Keputusan semua approver di-reset${
+          item.status === 1
+            ? "\n- Data lembur yang sudah ter-generate dihapus (gaji yang sudah di-generate tidak berubah, tapi kalau di-generate ulang OT ini tidak terhitung)"
+            : ""
+        }`
+      )
+    )
+      return;
+
+    setIsLoadingAction((prev) => ({ ...prev, [item.id]: true }));
+    try {
+      const result = await batalkanApprovalOt(item.id);
+      setAlertPage({
+        status: true,
+        color: result.status ? "success" : "danger",
+        message: result.status ? "Success" : "Failed",
+        subMessage: result.message,
+      });
+      if (result.status) {
+        fetchData(debouncedSearchTerm, filter, currentPage);
+      }
+    } catch (error) {
+      setAlertPage({
+        status: true,
+        color: "danger",
+        message: "Error",
+        subMessage: "Something went wrong, please refresh and try again",
+      });
+    } finally {
+      setIsLoadingAction((prev) => ({ ...prev, [item.id]: false }));
+    }
+  };
+
+  const tombolBatalkanApproval = (item: RiwayatOvertimeProps) =>
+    isAdmin &&
+    (item.status === 1 || item.status === 2) && (
+      <div className="d-grid mt-2">
+        <button
+          className="btn btn-outline-danger btn-sm"
+          type="button"
+          disabled={isLoadingAction[item.id]}
+          onClick={() => handleBatalkanApproval(item)}
+        >
+          {isLoadingAction[item.id] ? (
+            <span
+              className="spinner-border spinner-border-sm"
+              role="status"
+              aria-hidden="true"
+            ></span>
+          ) : (
+            <>
+              <i className="bi bi-arrow-counterclockwise me-1" />
+              Batalkan Approval
+            </>
+          )}
+        </button>
+      </div>
+    );
 
   // Link isi hasil kerja (cadangan kalau WA hasil ke pengaju tidak terkirim).
   const handleCopyLink = async (uuid: string) => {
@@ -406,6 +473,7 @@ export default function OTRiwayatView(props: Props) {
                                 </div>
                               );
                             })}
+                            {tombolBatalkanApproval(item)}
                           </td>
                         ) : (
                           // Pengajuan sebelum alur multi-approver.
@@ -423,6 +491,7 @@ export default function OTRiwayatView(props: Props) {
                             {item.approve_via_link
                               ? "LINK APPROVAL"
                               : item.user?.name?.toUpperCase()}
+                            {tombolBatalkanApproval(item)}
                           </td>
                         )}
                         <td align="left">
