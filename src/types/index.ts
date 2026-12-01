@@ -159,6 +159,43 @@ export type AccessProps = {
   delete: boolean;
 };
 
+// Antrian WA (src/libs/WhatsApp.tsx), dimonitor di Config → ANTRIAN WA.
+export type StatusAntrianWhatsApp =
+  | "MENUNGGU"
+  | "MENGIRIM"
+  | "TERKIRIM"
+  | "GAGAL"
+  | "DIBATALKAN";
+
+export interface ItemAntrianWhatsAppProps {
+  id: number;
+  jenis: string;
+  penerima: string;
+  phone: string;
+  judul: string;
+  // Isi pesan dengan uuid link approval / hasil kerja disamarkan.
+  pesan: string;
+  status: StatusAntrianWhatsApp;
+  keterangan: string | null;
+  // Epoch ms.
+  masuk_at: number;
+  jadwal_at: number | null;
+  selesai_at: number | null;
+}
+
+export interface AntrianWhatsAppProps {
+  aktif: boolean;
+  mulai_at: number;
+  jeda_min_detik: number;
+  jeda_max_detik: number;
+  total: {
+    terkirim: number;
+    gagal: number;
+    dibatalkan: number;
+  };
+  daftar: ItemAntrianWhatsAppProps[];
+}
+
 export type ShiftMasterProps = {
   id: number;
   jam_masuk: Date;

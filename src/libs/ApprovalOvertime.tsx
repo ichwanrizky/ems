@@ -151,7 +151,8 @@ export const resolveApproverOvertime = async (
 };
 
 /**
- * Kirim link approval ke WA approver tiap step secara paralel. Tiap approver
+ * Kirim link approval ke WA approver tiap step (lewat antrian WA, jadi
+ * terkirim satu per satu dengan jeda, lihat WhatsApp.tsx). Tiap approver
  * dapat link sendiri (uuid baris pengajuan_overtime_approval), jadi link SPV
  * tidak bisa dipakai untuk memutuskan step Director. Yang berhasil terkirim
  * dicatat di notified_at.
@@ -271,7 +272,12 @@ export const sendNotifikasiApprovalOvertime = async (
           "_Pesan ini dikirim otomatis oleh sistem EMS. Mohon tidak membalas pesan ini._",
         ].join("\n");
 
-        const sent = await sendWhatsApp(phone, message);
+        const sent = await sendWhatsApp(phone, message, {
+          jenis: options.kirimUlang
+            ? "APPROVAL OT (KIRIM ULANG)"
+            : "APPROVAL OT",
+          penerima: `${step.approver_pegawai.nama} (${step.role_label})`,
+        });
         if (sent.status) {
           await prisma.pengajuan_overtime_approval.update({
             where: { id: step.id },
@@ -478,7 +484,10 @@ export const sendNotifikasiApprovalOvertimeMassal = async (
         "_Pesan ini dikirim otomatis oleh sistem EMS. Mohon tidak membalas pesan ini._",
       ].join("\n");
 
-      const sent = await sendWhatsApp(item.phone, message);
+      const sent = await sendWhatsApp(item.phone, message, {
+        jenis: `APPROVAL OT (MASSAL, ${isi.length} PENGAJUAN)`,
+        penerima: item.nama,
+      });
       if (!sent.status) {
         gagal.push(`${item.nama} (${sent.message})`);
         continue;
@@ -844,7 +853,10 @@ export const sendNotifikasiHasilOvertime = async (
       "_Pesan ini dikirim otomatis oleh sistem EMS. Mohon tidak membalas pesan ini._",
     ].join("\n");
 
-    return await sendWhatsApp(phone, message);
+    return await sendWhatsApp(phone, message, {
+      jenis: `HASIL OT (${step.status === 1 ? "DISETUJUI" : "DITOLAK"})`,
+      penerima: `${ot.created_user?.name || "-"} (pengaju)`,
+    });
   } catch (error: any) {
     return { status: false, message: error?.message ?? "Unknown error" };
   }

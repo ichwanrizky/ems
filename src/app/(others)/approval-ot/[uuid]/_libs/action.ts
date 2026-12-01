@@ -11,6 +11,7 @@ import { HandleError } from "@/libs/Error";
 import prisma from "@/libs/Prisma";
 import { ApprovalOtPageProps, ApprovalOvertimeProps } from "@/types";
 import { Prisma } from "@prisma/client";
+import { after } from "next/server";
 
 // Halaman ini tanpa login: uuid adalah satu-satunya "kunci" akses.
 // - uuid baris pengajuan_overtime_approval = link per approver (alur multi-approver)
@@ -227,14 +228,17 @@ export const approvalOtByUuid = async (
       };
     }
 
-    // Hasil final dikirim ke WA pengaju. Gagal kirim tidak membatalkan approval.
+    // Hasil final dikirim ke WA pengaju lewat antrian, setelah respons, jadi
+    // approver tidak menunggu antrian. Gagal kirim tidak membatalkan approval.
     if (step.is_final) {
-      const notif = await sendNotifikasiHasilOvertime(step.id);
-      if (!notif.status) {
-        console.error(
-          `[WA] hasil pengajuan OT ${step.pengajuan_overtime_id}: ${notif.message}`
-        );
-      }
+      after(async () => {
+        const notif = await sendNotifikasiHasilOvertime(step.id);
+        if (!notif.status) {
+          console.error(
+            `[WA] hasil pengajuan OT ${step.pengajuan_overtime_id}: ${notif.message}`
+          );
+        }
+      });
     }
 
     return {

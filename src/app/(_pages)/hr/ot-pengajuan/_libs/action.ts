@@ -22,6 +22,7 @@ import prisma from "@/libs/Prisma";
 import { sendWhatsApp } from "@/libs/WhatsApp";
 import { PengajuanOvertimeProps } from "@/types";
 import { getServerSession } from "next-auth";
+import { after } from "next/server";
 
 export const getPegawaiOt = async (
   sub_department_id: number
@@ -177,15 +178,19 @@ export const createOt = async (data: {
       };
     }
 
-    // Kirim link approval ke WA semua approver (paralel), atau link lama ke
-    // Director untuk alur lama. Gagal kirim tidak membatalkan pengajuan; WA
-    // bisa dikirim ulang dari tombol resend atau Copy Link.
-    const notif = alurLama
-      ? await sendNotifikasiPengajuanOtLama(result.id)
-      : await sendNotifikasiApprovalOvertime(result.id);
-    if (!notif.status) {
-      console.error(`[WA] pengajuan OT ${result.id}: ${notif.message}`);
-    }
+    // Kirim link approval ke WA semua approver, atau link lama ke Director
+    // untuk alur lama. Lewat after(): WA masuk antrian (jeda antar pesan) dan
+    // dikirim setelah respons, jadi submit tidak menunggu antrian. Gagal kirim
+    // tidak membatalkan pengajuan; WA bisa dikirim ulang dari tombol resend
+    // atau Copy Link.
+    after(async () => {
+      const notif = alurLama
+        ? await sendNotifikasiPengajuanOtLama(result.id)
+        : await sendNotifikasiApprovalOvertime(result.id);
+      if (!notif.status) {
+        console.error(`[WA] pengajuan OT ${result.id}: ${notif.message}`);
+      }
+    });
 
     return {
       status: true,
@@ -275,7 +280,10 @@ const sendNotifikasiPengajuanOtLama = async (
       "_Pesan ini dikirim otomatis oleh sistem EMS. Mohon tidak membalas pesan ini._",
     ].join("\n");
 
-    return await sendWhatsApp(phone, message);
+    return await sendWhatsApp(phone, message, {
+      jenis: "APPROVAL OT (ALUR LAMA)",
+      penerima: "Director",
+    });
   } catch (error: any) {
     return { status: false, message: error?.message ?? "Unknown error" };
   }
@@ -519,14 +527,17 @@ export const bypassApprovalOt = async (
       };
     }
 
-    // Hasil final dikirim ke WA pengaju. Gagal kirim tidak membatalkan approval.
+    // Hasil final dikirim ke WA pengaju lewat antrian, setelah respons.
+    // Gagal kirim tidak membatalkan approval.
     if (step.is_final) {
-      const notif = await sendNotifikasiHasilOvertime(step.id);
-      if (!notif.status) {
-        console.error(
-          `[WA] hasil pengajuan OT ${step.pengajuan_overtime_id}: ${notif.message}`
-        );
-      }
+      after(async () => {
+        const notif = await sendNotifikasiHasilOvertime(step.id);
+        if (!notif.status) {
+          console.error(
+            `[WA] hasil pengajuan OT ${step.pengajuan_overtime_id}: ${notif.message}`
+          );
+        }
+      });
     }
 
     return {
