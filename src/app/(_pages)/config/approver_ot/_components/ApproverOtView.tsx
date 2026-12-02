@@ -3,7 +3,7 @@ import Alert from "@/components/Alert";
 import { DisplayFullDate, DisplayHour } from "@/libs/DisplayDate";
 import { AccessProps, ApproverOvertimeConfigProps } from "@/types";
 import React, { useEffect, useState } from "react";
-import { getApproverOt } from "../_libs/action";
+import { getApproverOt, testWaApproverOt } from "../_libs/action";
 import ApproverOtEdit from "./ApproverOtEdit";
 
 type Props = {
@@ -26,6 +26,13 @@ export default function ApproverOtView(props: Props) {
   );
   const [approverEdit, setApproverEdit] =
     useState<ApproverOvertimeConfigProps | null>(null);
+  // Tes WA per role: sedang kirim + hasil terakhir (tampil di baris).
+  const [isTestingWa, setIsTestingWa] = useState<
+    Record<string, boolean | undefined>
+  >({});
+  const [hasilTesWa, setHasilTesWa] = useState<
+    Record<string, { status: boolean; message: string } | undefined>
+  >({});
 
   useEffect(() => {
     if (alertPage.status) {
@@ -72,6 +79,36 @@ export default function ApproverOtView(props: Props) {
     }
   };
 
+  const handleTesWa = async (item: ApproverOvertimeConfigProps) => {
+    if (!item.data) return;
+    if (
+      !confirm(
+        `Kirim WA tes ke ${item.data.pegawai.nama} (${item.data.phone})?\n\nPesan masuk antrian WA (jeda beberapa detik antar pesan), tunggu sampai hasilnya muncul di baris ini.`
+      )
+    )
+      return;
+
+    setIsTestingWa((prev) => ({ ...prev, [item.role]: true }));
+    setHasilTesWa((prev) => ({ ...prev, [item.role]: undefined }));
+    try {
+      const result = await testWaApproverOt(item.role);
+      setHasilTesWa((prev) => ({
+        ...prev,
+        [item.role]: { status: result.status, message: result.message },
+      }));
+    } catch (error) {
+      setHasilTesWa((prev) => ({
+        ...prev,
+        [item.role]: {
+          status: false,
+          message: "Something went wrong, please refresh and try again",
+        },
+      }));
+    } finally {
+      setIsTestingWa((prev) => ({ ...prev, [item.role]: false }));
+    }
+  };
+
   return (
     <>
       <div className="alert alert-info py-2 mb-0">
@@ -79,7 +116,8 @@ export default function ApproverOtView(props: Props) {
           Approver dipakai untuk <b>pengajuan OT baru</b>. Pengajuan yang
           sedang berjalan tetap ke approver saat diajukan. Nomor WA baru
           dipakai juga saat <b>kirim ulang WA</b> di menu Pengajuan OT, selama
-          orangnya masih sama.
+          orangnya masih sama. Tombol <b>TES WA</b> mengirim pesan tes ke nomor
+          yang tersimpan untuk cek nomornya menerima notifikasi.
         </small>
       </div>
 
@@ -149,7 +187,42 @@ export default function ApproverOtView(props: Props) {
                                 </span>
                               )}
                             </td>
-                            <td>{item.data.phone}</td>
+                            <td>
+                              <div className="d-flex align-items-center gap-2">
+                                {item.data.phone}
+                                {accessMenu.update && (
+                                  <button
+                                    className="btn btn-sm btn-outline-success"
+                                    type="button"
+                                    title="Kirim WA tes ke nomor ini"
+                                    disabled={isTestingWa[item.role]}
+                                    onClick={() => handleTesWa(item)}
+                                  >
+                                    {isTestingWa[item.role] ? (
+                                      <span
+                                        className="spinner-border spinner-border-sm me-1"
+                                        role="status"
+                                      />
+                                    ) : (
+                                      <i className="bi bi-whatsapp me-1" />
+                                    )}
+                                    TES WA
+                                  </button>
+                                )}
+                              </div>
+                              {hasilTesWa[item.role] && (
+                                <small
+                                  className={`d-block mt-1 text-${
+                                    hasilTesWa[item.role]?.status
+                                      ? "success"
+                                      : "danger"
+                                  }`}
+                                  style={{ whiteSpace: "normal", maxWidth: 280 }}
+                                >
+                                  {hasilTesWa[item.role]?.message}
+                                </small>
+                              )}
+                            </td>
                           </>
                         ) : (
                           <td colSpan={3} align="center">

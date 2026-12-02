@@ -10,6 +10,7 @@ import { authOptions } from "@/libs/AuthOptions";
 import { DateNowFormat } from "@/libs/DateFormat";
 import { HandleError } from "@/libs/Error";
 import prisma from "@/libs/Prisma";
+import { sendWhatsApp } from "@/libs/WhatsApp";
 import {
   ApproverOvertimeConfigProps,
   PegawaiApproverOvertimeProps,
@@ -19,6 +20,11 @@ import { getServerSession } from "next-auth";
 const MENU_PATH = "config/approver_ot";
 
 const ROLE_LABEL_MAX = 191;
+
+// Jeda minimal tes WA ke nomor yang sama, supaya tombol tes tidak diklik
+// berulang-ulang (nomor pengirim sempat masuk review WhatsApp 2026-12-01).
+const JEDA_TES_WA_MS = 60 * 1000;
+const tesWaTerakhir = new Map<string, number>();
 
 // Akses menu ini dari menu[] di session (JWT).
 const getAksesMenu = (session: any) =>
@@ -210,6 +216,107 @@ export const editApproverOt = async (data: {
     return {
       status: true,
       message: "Update data successfully",
+    };
+  } catch (error) {
+    return HandleError(error) as any;
+  }
+};
+
+/**
+ * Kirim WA tes ke nomor approver satu role (nomor yang tersimpan), untuk cek
+ * nomornya menerima notifikasi. Lewat antrian WA, jadi menunggu giliran +
+ * jeda. Status terkirim = diterima gateway WA; sampai atau tidaknya tetap
+ * perlu dicek ke approver (pesan minta dibalas OK).
+ */
+export const testWaApproverOt = async (
+  role: string
+): Promise<{
+  status: boolean;
+  message: string;
+}> => {
+  try {
+    const session: any = await getServerSession(authOptions);
+    if (!getAksesMenu(session)?.update) {
+      return {
+        status: false,
+        message: "You don't have access to update",
+      };
+    }
+
+    if (!ROLE_APPROVER_OVERTIME.includes(role as RoleApproverOvertime)) {
+      return {
+        status: false,
+        message: "Role tidak valid",
+      };
+    }
+
+    const approver = await prisma.approver_overtime.findUnique({
+      select: {
+        role_label: true,
+        phone: true,
+        pegawai: { select: { nama: true } },
+      },
+      where: { role },
+    });
+    if (!approver?.phone) {
+      return {
+        status: false,
+        message: "Approver role ini belum diatur",
+      };
+    }
+
+    const sisa =
+      (tesWaTerakhir.get(approver.phone) || 0) + JEDA_TES_WA_MS - Date.now();
+    if (sisa > 0) {
+      return {
+        status: false,
+        message: `Tes WA ke nomor ini baru saja dikirim, coba lagi ${Math.ceil(
+          sisa / 1000
+        )} detik lagi`,
+      };
+    }
+    tesWaTerakhir.set(approver.phone, Date.now());
+
+    const nama = approver.pegawai?.nama || "-";
+    const waktu = new Date()
+      .toLocaleString("id-ID", {
+        day: "2-digit",
+        month: "long",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        timeZone: "Asia/Jakarta",
+      })
+      .replaceAll(".", ":");
+
+    const message = [
+      "*TES NOTIFIKASI WA EMS*",
+      "",
+      `Halo ${nama},`,
+      `ini pesan tes untuk memastikan nomor ini menerima notifikasi approval lembur (OT) sebagai *${approver.role_label}*.`,
+      "",
+      "Mohon balas *OK* kalau pesan ini masuk.",
+      "",
+      `Dikirim oleh ${session.user.name || session.user.username}, ${waktu} WIB`,
+    ].join("\n");
+
+    const result = await sendWhatsApp(approver.phone, message, {
+      jenis: "TES WA APPROVER OT",
+      penerima: `${nama} (${approver.role_label})`,
+    });
+
+    if (!result.status) {
+      // Tidak ada pesan yang keluar, boleh langsung dicoba lagi.
+      tesWaTerakhir.delete(approver.phone);
+      return {
+        status: false,
+        message: result.message,
+      };
+    }
+
+    return {
+      status: true,
+      message: `WA tes terkirim ke ${approver.phone}. Minta ${nama} cek WA dan balas OK.`,
     };
   } catch (error) {
     return HandleError(error) as any;
