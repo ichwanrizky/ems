@@ -43,6 +43,9 @@ jobs:
           npx prisma generate
           npx prisma db push || true
 
+          echo "==> Seed data (sekali jalan, aman diulang)"
+          node prisma/seed-atasan-sub-department.js || echo "::warning::Seed atasan sub department gagal, cek log step Deploy"
+
           echo "==> Build Next.js"
           npm run build
 
