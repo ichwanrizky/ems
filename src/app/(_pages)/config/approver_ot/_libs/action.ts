@@ -254,6 +254,7 @@ export const testWaApproverOt = async (
       select: {
         role_label: true,
         phone: true,
+        pegawai_id: true,
         pegawai: { select: { nama: true } },
       },
       where: { role },
@@ -303,6 +304,11 @@ export const testWaApproverOt = async (
     const result = await sendWhatsApp(approver.phone, message, {
       jenis: "TES WA APPROVER OT",
       penerima: `${nama} (${approver.role_label})`,
+      sumber: {
+        tipe: "APPROVER_OT",
+        pegawai_id: approver.pegawai_id,
+        roles: [role],
+      },
     });
 
     if (!result.status) {

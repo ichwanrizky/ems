@@ -11,7 +11,8 @@ import { HasilOtProps } from "@/types";
 import { Prisma } from "@prisma/client";
 
 // Halaman ini tanpa login: uuid pengajuan_overtime adalah "kunci" akses.
-// Link dikirim ke pengaju di WA hasil approval saat pengajuan disetujui.
+// Link dikirim di WA hasil approval saat pengajuan disetujui: ke pengaju, atau
+// ke supervisor sub department untuk kategori OT PRODUCTION.
 // (Untuk pengajuan multi-approver, uuid ini tidak bisa dipakai approve di
 // /approval-ot karena link approval-nya per approver.)
 const UUID_REGEX =

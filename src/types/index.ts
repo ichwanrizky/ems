@@ -100,6 +100,10 @@ export type SubDepartmentProps = {
     id: number;
     name: string;
   };
+  director_user?: {
+    id: number;
+    name: string;
+  };
   kategori_ot?: string | null;
   akses_izin?: {
     jenis_izin: {
@@ -167,11 +171,20 @@ export type StatusAntrianWhatsApp =
   | "GAGAL"
   | "DIBATALKAN";
 
+// Asal nomor WA penerima, supaya nomornya bisa diperbaiki langsung dari menu
+// Config → ANTRIAN WA: PEGAWAI = pegawai.telp (mis. pengaju OT),
+// APPROVER_OT = approver_overtime.phone untuk role-role itu.
+export type SumberNomorWhatsApp =
+  | { tipe: "PEGAWAI"; pegawai_id: number }
+  | { tipe: "APPROVER_OT"; pegawai_id: number; roles: string[] };
+
 export interface ItemAntrianWhatsAppProps {
   id: number;
   jenis: string;
   penerima: string;
   phone: string;
+  // null = nomor tidak bisa diubah dari menu ANTRIAN WA.
+  sumber: SumberNomorWhatsApp | null;
   judul: string;
   // Isi pesan dengan uuid link approval / hasil kerja disamarkan.
   pesan: string;
@@ -181,6 +194,13 @@ export interface ItemAntrianWhatsAppProps {
   masuk_at: number;
   jadwal_at: number | null;
   selesai_at: number | null;
+}
+
+// Nomor penerima saat ini di sumbernya (form edit nomor menu ANTRIAN WA).
+export interface NomorPenerimaWhatsAppProps {
+  nama: string;
+  sumber_label: string;
+  phone: string;
 }
 
 export interface AntrianWhatsAppProps {

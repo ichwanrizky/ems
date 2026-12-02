@@ -14,6 +14,7 @@ import {
   AntrianWhatsAppProps,
   ItemAntrianWhatsAppProps,
   StatusAntrianWhatsApp,
+  SumberNomorWhatsApp,
 } from "@/types";
 
 // Semua WA (submit pengajuan, kirim ulang, hasil ke pengaju, kirim massal)
@@ -92,10 +93,12 @@ const selesaikan = (
   }
 };
 
-const normalisasiNomor = (phone: string) => {
-  // Terima 08xx / +62xx / 62xx, kirim sebagai 62xx
-  let number = phone.replace(/\D/g, "");
+export const normalisasiNomor = (phone: string) => {
+  // Terima 08xx / 8xx / +62xx / 62xx, kirim sebagai 62xx. 8xx = nomor HP
+  // yang 0 di depannya hilang (mis. pegawai.telp Weni "8127...").
+  let number = String(phone || "").replace(/\D/g, "");
   if (number.startsWith("0")) number = "62" + number.slice(1);
+  else if (number.startsWith("8")) number = "62" + number;
   return number;
 };
 
@@ -104,18 +107,24 @@ const normalisasiNomor = (phone: string) => {
  * dikirim (atau gagal / dibatalkan), jadi pemanggil yang menunggu hasil tetap
  * dapat status asli. Pemanggil yang tidak perlu menunggu (mis. submit
  * pengajuan) sebaiknya menjalankannya lewat after() dari next/server.
- * info = keterangan untuk monitoring di menu Config → ANTRIAN WA.
+ * info = keterangan untuk monitoring di menu Config → ANTRIAN WA; isi
+ * info.sumber supaya nomor penerima bisa diedit dari menu itu.
  */
 export const sendWhatsApp = (
   phone: string,
   message: string,
-  info: { jenis: string; penerima: string } = { jenis: "-", penerima: "-" }
+  info: {
+    jenis: string;
+    penerima: string;
+    sumber?: SumberNomorWhatsApp;
+  } = { jenis: "-", penerima: "-" }
 ): Promise<{ status: boolean; message: string }> => {
   const item: ItemAntrianWhatsAppProps = {
     id: ++antrian.seq,
     jenis: info.jenis,
     penerima: info.penerima,
     phone: normalisasiNomor(phone),
+    sumber: info.sumber || null,
     judul:
       message
         .split("\n")
@@ -208,6 +217,43 @@ export const getAntrianWhatsApp = (): AntrianWhatsAppProps => {
     total: { ...antrian.total },
     daftar: [...aktif, ...riwayat].map((item) => ({ ...item })),
   };
+};
+
+/** Salinan satu pesan di antrian / riwayat (null kalau sudah terbuang). */
+export const getItemAntrianWhatsApp = (
+  id: number
+): ItemAntrianWhatsAppProps | null => {
+  const item = antrian.items.find((i) => i.id === id);
+  return item ? { ...item } : null;
+};
+
+// Nomor dari sumber yang sama: pegawai sama, dan untuk approver ada role
+// yang sama.
+const sumberSama = (a: SumberNomorWhatsApp, b: SumberNomorWhatsApp) =>
+  a.tipe === b.tipe &&
+  a.pegawai_id === b.pegawai_id &&
+  (a.tipe === "PEGAWAI" ||
+    (b.tipe === "APPROVER_OT" && a.roles.some((r) => b.roles.includes(r))));
+
+/**
+ * Setelah nomor di sumbernya diperbaiki (menu Config → ANTRIAN WA), pesan
+ * dari sumber yang sama yang masih MENUNGGU ikut dikirim ke nomor baru.
+ * Pesan yang sudah selesai tidak diubah, supaya riwayat tetap menunjukkan
+ * nomor tujuan aslinya.
+ */
+export const ubahNomorAntrianWhatsApp = (
+  sumber: SumberNomorWhatsApp,
+  phone: string
+): number => {
+  const target = antrian.items.filter(
+    (item) =>
+      item.status === "MENUNGGU" &&
+      item.sumber &&
+      sumberSama(item.sumber, sumber)
+  );
+  const nomor = normalisasiNomor(phone);
+  target.forEach((item) => (item.phone = nomor));
+  return target.length;
 };
 
 /**

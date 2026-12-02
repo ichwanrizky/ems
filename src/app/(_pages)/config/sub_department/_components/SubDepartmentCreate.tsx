@@ -40,6 +40,7 @@ export default function SubDepartmentCreate(props: Props) {
     leader: null as number | null,
     supervisor: null as number | null,
     manager: null as number | null,
+    director: null as number | null,
     kategori_ot: null as string | null,
     akses_izin: [] as { value: string; label: string }[],
   });
@@ -315,6 +316,40 @@ export default function SubDepartmentCreate(props: Props) {
                     label: e.name?.toUpperCase(),
                   }))
                   .find((option) => option.value === formData.manager)
+              : null
+          }
+          isClearable
+        />
+      </div>
+
+      <div className="form-group mb-3">
+        <label htmlFor="director" className="form-label">
+          DIREKTUR
+        </label>
+        <Select
+          instanceId={"director"}
+          placeholder="Select Direktur"
+          styles={{
+            option: (styles) => ({ ...styles, color: "black" }),
+          }}
+          options={atasanData?.map((e) => ({
+            value: e.id,
+            label: e.name?.toUpperCase(),
+          }))}
+          onChange={(e: any) => {
+            setFormData({
+              ...formData,
+              director: e ? e.value : null,
+            });
+          }}
+          value={
+            formData.director
+              ? atasanData
+                  ?.map((e) => ({
+                    value: e.id,
+                    label: e.name?.toUpperCase(),
+                  }))
+                  .find((option) => option.value === formData.director)
               : null
           }
           isClearable

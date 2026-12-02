@@ -210,13 +210,12 @@ const sendNotifikasiPengajuanOtLama = async (
   id: number
 ): Promise<{ status: boolean; message: string }> => {
   try {
-    const phone = (
-      await prisma.approver_overtime.findUnique({
-        select: { phone: true },
-        where: { role: "DIRECTOR" },
-      })
-    )?.phone;
-    if (!phone) {
+    const director = await prisma.approver_overtime.findUnique({
+      select: { phone: true, pegawai_id: true },
+      where: { role: "DIRECTOR" },
+    });
+    const phone = director?.phone;
+    if (!director || !phone) {
       return {
         status: false,
         message: "Approver DIRECTOR belum diatur di menu Config → APPROVER OT",
@@ -283,6 +282,11 @@ const sendNotifikasiPengajuanOtLama = async (
     return await sendWhatsApp(phone, message, {
       jenis: "APPROVAL OT (ALUR LAMA)",
       penerima: "Director",
+      sumber: {
+        tipe: "APPROVER_OT",
+        pegawai_id: director.pegawai_id,
+        roles: ["DIRECTOR"],
+      },
     });
   } catch (error: any) {
     return { status: false, message: error?.message ?? "Unknown error" };

@@ -8,6 +8,7 @@ import {
 } from "@/types";
 import React, { useEffect, useRef, useState } from "react";
 import { batalkanAntrianWa, getAntrianWa } from "../_libs/action";
+import AntrianWaEdit from "./AntrianWaEdit";
 
 type Props = {
   accessMenu: AccessProps;
@@ -59,6 +60,9 @@ export default function AntrianWaView(props: Props) {
   const [isCanceling, setIsCanceling] = useState<
     Record<string, boolean | undefined>
   >({});
+  const [itemEdit, setItemEdit] = useState<ItemAntrianWhatsAppProps | null>(
+    null
+  );
 
   // Cegah request menumpuk kalau server lambat.
   const isFetching = useRef(false);
@@ -330,7 +334,25 @@ export default function AntrianWaView(props: Props) {
                           <small>{item.jenis}</small>
                         </td>
                         <td>{item.penerima?.toUpperCase()}</td>
-                        <td>{item.phone || "-"}</td>
+                        <td>
+                          <div className="d-flex align-items-center gap-2">
+                            <span>{item.phone || "-"}</span>
+                            {/* Yang sedang dikirim / sudah terkirim tidak perlu diubah. */}
+                            {accessMenu.update &&
+                              item.sumber &&
+                              item.status !== "MENGIRIM" &&
+                              item.status !== "TERKIRIM" && (
+                                <button
+                                  className="btn btn-sm btn-outline-primary"
+                                  type="button"
+                                  title="Edit nomor WA penerima"
+                                  onClick={() => setItemEdit(item)}
+                                >
+                                  <i className="bi bi-pencil" />
+                                </button>
+                              )}
+                          </div>
+                        </td>
                         <td style={{ whiteSpace: "normal", minWidth: 220 }}>
                           <details>
                             <summary>
@@ -387,6 +409,23 @@ export default function AntrianWaView(props: Props) {
           </div>
         </div>
       </div>
+
+      {itemEdit && (
+        <AntrianWaEdit
+          itemEdit={itemEdit}
+          onClose={() => setItemEdit(null)}
+          onSuccess={(message) => {
+            setItemEdit(null);
+            setAlertPage({
+              status: true,
+              color: "success",
+              message: "Success",
+              subMessage: message,
+            });
+            fetchData(false);
+          }}
+        />
+      )}
     </>
   );
 }

@@ -61,9 +61,15 @@ export const getAtasan = async (): Promise<{
       },
       where: {
         is_deleted: false,
-        role_id: {
-          not: null,
-        },
+        // User tanpa role (mis. direktur edi70) tetap muncul kalau sudah
+        // dipasang sebagai atasan, supaya pilihan di form edit tidak kosong.
+        OR: [
+          { role_id: { not: null } },
+          { leader_user: { some: {} } },
+          { supervisor_user: { some: {} } },
+          { manager_user: { some: {} } },
+          { director_user: { some: {} } },
+        ],
       },
       orderBy: {
         name: "asc",
@@ -174,6 +180,12 @@ export const getSubDepartment = async (
             name: true,
           },
         },
+        director_user: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
         kategori_ot: true,
         akses_izin: {
           select: {
@@ -270,6 +282,12 @@ export const getSubDepartmentId = async (
             name: true,
           },
         },
+        director_user: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
         kategori_ot: true,
         akses_izin: {
           select: {
@@ -312,6 +330,7 @@ export const createSubDepartment = async (data: {
   leader: number | null;
   supervisor: number | null;
   manager: number | null;
+  director: number | null;
   kategori_ot: string | null;
   akses_izin: { value: string; label: string }[];
 }): Promise<{
@@ -337,6 +356,7 @@ export const createSubDepartment = async (data: {
         leader: data.leader,
         supervisor: data.supervisor,
         manager: data.manager,
+        director: data.director || null,
         kategori_ot: data.kategori_ot || null,
         akses_izin: {
           create: data.akses_izin
@@ -371,6 +391,7 @@ export const editSubDepartment = async (data: {
   leader: number | null;
   supervisor: number | null;
   manager: number | null;
+  director: number | null;
   kategori_ot: string | null;
   akses_izin: { value: string; label: string }[];
 }): Promise<{
@@ -400,6 +421,7 @@ export const editSubDepartment = async (data: {
         leader: data.leader,
         supervisor: data.supervisor,
         manager: data.manager,
+        director: data.director || null,
         kategori_ot: data.kategori_ot || null,
         akses_izin: {
           deleteMany: {},

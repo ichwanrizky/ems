@@ -277,6 +277,11 @@ export const sendNotifikasiApprovalOvertime = async (
             ? "APPROVAL OT (KIRIM ULANG)"
             : "APPROVAL OT",
           penerima: `${step.approver_pegawai.nama} (${step.role_label})`,
+          sumber: {
+            tipe: "APPROVER_OT",
+            pegawai_id: step.approver_pegawai_id,
+            roles: [step.role],
+          },
         });
         if (sent.status) {
           await prisma.pengajuan_overtime_approval.update({
@@ -487,6 +492,11 @@ export const sendNotifikasiApprovalOvertimeMassal = async (
       const sent = await sendWhatsApp(item.phone, message, {
         jenis: `APPROVAL OT (MASSAL, ${isi.length} PENGAJUAN)`,
         penerima: item.nama,
+        sumber: {
+          tipe: "APPROVER_OT",
+          pegawai_id: isi[0].approver_pegawai_id,
+          roles: Array.from(new Set(isi.map((step) => step.role))),
+        },
       });
       if (!sent.status) {
         gagal.push(`${item.nama} (${sent.message})`);
@@ -605,8 +615,7 @@ export const applyApprovalOvertime = async (
           const difference = jam_to - jam_from;
           const hours = difference / (1000 * 60 * 60);
 
-          const roundedHours =
-            Math.floor(hours) + (hours % 1 >= 0.5 ? 0.5 : 0);
+          const roundedHours = Math.floor(hours) + (hours % 1 >= 0.5 ? 0.5 : 0);
 
           const checkTanggalMerah = await tx.tanggal_merah_list.findFirst({
             where: {
@@ -746,6 +755,12 @@ export const pesanKeputusanStep = (
 /**
  * Kirim hasil final ke WA pengaju (nomor dari pegawai.telp lewat
  * user.pegawai_id). Kalau disetujui, sertakan link isi hasil kerja OT.
+ *
+ * Kategori OT PRODUCTION yang disetujui: WA (dengan link) dikirim ke
+ * supervisor sub department pengajuan (Weni), bukan ke pengaju; pengaju
+ * tidak dapat WA (FLOW_OT.md poin 25). Kalau supervisor belum diatur / tanpa
+ * nomor, tetap ke pengaju supaya link tidak hilang. Ditolak tetap ke pengaju.
+ *
  * Bukan server action (file ini tanpa "use server"), jadi tidak bisa
  * dipanggil langsung dari browser.
  */
@@ -770,11 +785,21 @@ export const sendNotifikasiHasilOvertime = async (
             jam_to: true,
             job_desc: true,
             department: { select: { nama_department: true } },
-            sub_department: { select: { nama_sub_department: true } },
+            sub_department: {
+              select: {
+                nama_sub_department: true,
+                kategori_ot: true,
+                supervisor_user: {
+                  select: {
+                    pegawai: { select: { id: true, nama: true, telp: true } },
+                  },
+                },
+              },
+            },
             created_user: {
               select: {
                 name: true,
-                pegawai: { select: { telp: true } },
+                pegawai: { select: { id: true, telp: true } },
               },
             },
             pengajuan_overtime_pegawai: {
@@ -791,8 +816,36 @@ export const sendNotifikasiHasilOvertime = async (
     }
 
     const ot = step.pengajuan_overtime;
-    const phone = ot.created_user?.pegawai?.telp;
-    if (!phone) {
+    const disetujui = step.status === 1;
+    const namaPengaju = ot.created_user?.name || "-";
+    const pengaju = ot.created_user?.pegawai;
+
+    const supervisor = ot.sub_department.supervisor_user?.pegawai;
+    const keSupervisor =
+      disetujui &&
+      ot.sub_department.kategori_ot === "PRODUCTION" &&
+      Boolean(supervisor?.telp?.trim());
+
+    const penerima =
+      keSupervisor && supervisor
+        ? {
+            pegawai_id: supervisor.id,
+            nama: supervisor.nama,
+            phone: supervisor.telp,
+            // Supervisor bisa juga pengajunya sendiri (mis. Weni mengajukan
+            // OT staff production).
+            isPengaju: supervisor.id === pengaju?.id,
+          }
+        : pengaju
+        ? {
+            pegawai_id: pengaju.id,
+            nama: namaPengaju,
+            phone: pengaju.telp,
+            isPengaju: true,
+          }
+        : null;
+
+    if (!penerima?.phone?.trim()) {
       return {
         status: false,
         message: "Nomor WA pengaju kosong (pegawai.telp)",
@@ -820,11 +873,17 @@ export const sendNotifikasiHasilOvertime = async (
       : `${step.approver_pegawai.nama} (${step.role_label})`;
 
     const message = [
-      "*HASIL PENGAJUAN LEMBUR (OT)*",
+      penerima.isPengaju
+        ? "*HASIL PENGAJUAN LEMBUR (OT)*"
+        : "*ISI HASIL KERJA LEMBUR (OT)*",
       "",
-      `Yth. Bapak/Ibu ${ot.created_user?.name || ""},`,
-      `Pengajuan lembur Bapak/Ibu telah *${
-        step.status === 1 ? "DISETUJUI ✅" : "DITOLAK ❌"
+      `Yth. Bapak/Ibu ${penerima.nama},`,
+      `${
+        penerima.isPengaju
+          ? "Pengajuan lembur Bapak/Ibu"
+          : `Pengajuan lembur yang diajukan oleh ${namaPengaju}`
+      } telah *${
+        disetujui ? "DISETUJUI ✅" : "DITOLAK ❌"
       }* oleh ${diputuskanOleh}.`,
       "",
       `📅 Tanggal : ${new Date(ot.tanggal).toLocaleDateString(
@@ -837,8 +896,9 @@ export const sendNotifikasiHasilOvertime = async (
       ...pegawai,
       `📝 Job Desc : ${ot.job_desc || "-"}`,
       `💬 Catatan : ${step.catatan || "-"}`,
-      // Disetujui → pengaju isi hasil kerja OT lewat link (FLOW_OT.md Q6).
-      ...(step.status === 1
+      // Disetujui → penerima isi hasil kerja OT lewat link (FLOW_OT.md Q6,
+      // poin 25).
+      ...(disetujui
         ? [
             "",
             "Setelah lembur selesai, mohon isi *hasil kerja OT* (apa saja yang dikerjakan serta output / capaian yang dihasilkan) melalui link berikut:",
@@ -853,9 +913,12 @@ export const sendNotifikasiHasilOvertime = async (
       "_Pesan ini dikirim otomatis oleh sistem EMS. Mohon tidak membalas pesan ini._",
     ].join("\n");
 
-    return await sendWhatsApp(phone, message, {
-      jenis: `HASIL OT (${step.status === 1 ? "DISETUJUI" : "DITOLAK"})`,
-      penerima: `${ot.created_user?.name || "-"} (pengaju)`,
+    return await sendWhatsApp(penerima.phone, message, {
+      jenis: `HASIL OT (${disetujui ? "DISETUJUI" : "DITOLAK"})`,
+      penerima: `${penerima.nama} (${
+        penerima.isPengaju ? "pengaju" : "supervisor"
+      })`,
+      sumber: { tipe: "PEGAWAI", pegawai_id: penerima.pegawai_id },
     });
   } catch (error: any) {
     return { status: false, message: error?.message ?? "Unknown error" };

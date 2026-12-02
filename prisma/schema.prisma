@@ -97,6 +97,8 @@ model sub_department {
   supervisor_user       user?                   @relation("supervisor_user", fields: [supervisor], references: [id])
   manager               Int?
   manager_user          user?                   @relation("manager_user", fields: [manager], references: [id])
+  director              Int?
+  director_user         user?                   @relation("director_user", fields: [director], references: [id])
   // Penentu alur approval OT: PRODUCTION / PROJECT / OFFICE (src/libs/AlurOvertime.tsx).
   // NULL = sub department ini tidak bisa mengajukan OT.
   kategori_ot           String?
@@ -181,6 +183,7 @@ model user {
   leader_user        sub_department[]     @relation("leader_user")
   supervisor_user    sub_department[]     @relation("supervisor_user")
   manager_user       sub_department[]     @relation("manager_user")
+  director_user      sub_department[]     @relation("director_user")
   pengajuan_izin     pengajuan_izin[]     @relation("user_approved")
   session_mobile     session_mobile[]
   pengajuan_overtime pengajuan_overtime[] @relation("pengajuan_overtime_approve_by")
@@ -414,7 +417,8 @@ model pengajuan_overtime {
   // User yang menginput pengajuan.
   created_by                 Int?
   created_user               user?                        @relation("pengajuan_overtime_created_by", fields: [created_by], references: [id])
-  // Hasil kerja OT, diisi pengaju lewat link /hasil-ot/[uuid] setelah disetujui.
+  // Hasil kerja OT, diisi lewat link /hasil-ot/[uuid] setelah disetujui: oleh
+  // pengaju, atau supervisor sub department untuk kategori OT PRODUCTION.
   hasil_kerja                String?                      @db.Text
   hasil_kerja_at             DateTime?                    @db.DateTime(0)
   pengajuan_overtime_pegawai pengajuan_overtime_pegawai[]
