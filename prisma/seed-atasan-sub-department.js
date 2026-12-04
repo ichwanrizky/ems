@@ -1,6 +1,7 @@
 /**
  * Seed SEKALI JALAN: atasan sub department PANJI JAYA.
- * - Direktur EDI WARMAN (edi70) dan manager RIRI ARIANTO (riri) di semua sub dept
+ * - Direktur EDI WARMAN (edi, dulu edi70 — di-rename oleh seed-user-edi.js
+ *   yang jalan lebih dulu) dan manager RIRI ARIANTO (riri) di semua sub dept
  * - Supervisor WENI (weni) hanya di sub dept kategori_ot PRODUCTION
  * - Leader dan supervisor sub dept non-production tidak diubah
  *
@@ -23,7 +24,7 @@ const { PrismaClient } = require("@prisma/client");
 const prisma = new PrismaClient();
 
 const DEPARTMENT = "PANJI JAYA";
-const USERNAME = { director: "edi70", manager: "riri", supervisor: "weni" };
+const USERNAME = { director: "edi", manager: "riri", supervisor: "weni" };
 
 // `prisma db push` di deploy pakai `|| true`, jadi kalau gagal kolomnya
 // ditambah di sini (nama index/FK sama dengan buatan Prisma).

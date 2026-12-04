@@ -44,6 +44,8 @@ jobs:
           npx prisma db push || true
 
           echo "==> Seed data (sekali jalan, aman diulang)"
+          # seed-user-edi dulu: rename edi70 → edi, dipakai seed atasan
+          node prisma/seed-user-edi.js || echo "::warning::Seed user edi gagal, cek log step Deploy"
           node prisma/seed-atasan-sub-department.js || echo "::warning::Seed atasan sub department gagal, cek log step Deploy"
 
           echo "==> Build Next.js"
