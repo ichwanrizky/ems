@@ -9,19 +9,25 @@ export default async function OTRiwayatPage() {
 
   if (!session) return null;
 
-  const targetPath = "hr/ot-pengajuan";
+  const targetPath = "hr/ot-riwayat";
+  // Hapus riwayat = hapus pengajuan OT, jadi hak hapusnya tetap ikut menu
+  // Pengajuan OT. Role tanpa menu Pengajuan OT (mis. DIREKTUR - PJ) hanya lihat.
+  const pengajuanPath = "hr/ot-pengajuan";
 
-  const allMenus =
-    session.user.menu?.map((group) => group.menu || []).flat() || [];
-
-  const foundMenu = allMenus.find(
-    (menuItem) => menuItem.path === targetPath
-  ) as {
+  type MenuItem = {
     id: number;
     menu: string;
     path: string;
     access: AccessProps[];
   };
+
+  const allMenus = (session.user.menu?.map((group) => group.menu || []).flat() ||
+    []) as MenuItem[];
+
+  const foundMenu = allMenus.find((menuItem) => menuItem.path === targetPath);
+  const pengajuanMenu = allMenus.find(
+    (menuItem) => menuItem.path === pengajuanPath
+  );
 
   return (
     <div className="main-content" style={{ height: "90vh", overflowY: "auto" }}>
@@ -32,7 +38,7 @@ export default async function OTRiwayatPage() {
       {foundMenu ? (
         <OTRiwayatView
           accessDepartment={session.user.access_department || []}
-          accessMenu={foundMenu.access[0] || {}}
+          accessMenu={pengajuanMenu?.access[0] || ({} as AccessProps)}
           accessSubDepartment={session.user.access_sub_department || []}
           isAdmin={session.user.role_id === 1}
         />
